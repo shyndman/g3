@@ -12,6 +12,9 @@
   --digit-ease: cubic-bezier(0.34, 1.45, 0.64, 1);
   --digit-dir-x: 0;
   --digit-dir-y: 1;
+  /* Stationary number flash */
+  --number-flash-dur: 550ms;
+  --number-flash-ease: cubic-bezier(0.22, 1, 0.36, 1);
   /* Notification badge */
   --badge-slide-dur: 260ms;
   --badge-pop-dur: 500ms;
@@ -406,5 +409,23 @@
   .t-success-check svg path {
     animation: none !important;
     stroke-dashoffset: 0 !important;
+  }
+}
+
+/* Stationary number flash — brief color highlight on value change, no motion */
+.t-number-flash.is-flashing {
+  animation: t-number-flash var(--number-flash-dur) var(--number-flash-ease);
+}
+@keyframes t-number-flash {
+  0% {
+    color: var(--primary);
+  }
+  100% {
+    color: inherit;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .t-number-flash.is-flashing {
+    animation: none;
   }
 }

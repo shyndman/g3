@@ -23,24 +23,24 @@ const SKELETON_CARD_IDS = [
 function StatsOverviewSkeleton() {
   return (
     <div className="mb-6 space-y-6">
-      <div className="flex h-[46px] items-center justify-between rounded-xl border bg-card px-4">
-        <div className="flex items-center gap-3">
-          <Skeleton className="h-5 w-16 rounded-full" />
-          <Skeleton className="h-4 w-28" />
-          <Skeleton className="h-5 w-24 rounded-full" />
+      <div className="flex h-[58px] items-center justify-between rounded-xl border bg-card px-5">
+        <div className="flex items-center gap-6">
+          <Skeleton className="h-5 w-32" />
+          <Skeleton className="h-5 w-28" />
+          <Skeleton className="h-5 w-32" />
         </div>
-        <Skeleton className="h-7 w-20" />
+        <Skeleton className="h-9 w-24" />
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {SKELETON_CARD_IDS.map((id) => (
-          <Card key={id} className="gap-2 py-4">
+          <Card key={id} className="gap-2 py-5">
             <CardHeader className="pb-1">
-              <Skeleton className="h-3.5 w-28" />
+              <Skeleton className="h-5 w-32" />
             </CardHeader>
             <CardContent className="space-y-2">
-              <Skeleton className="h-8 w-24" />
-              <Skeleton className="h-3.5 w-40" />
+              <Skeleton className="h-9 w-28" />
+              <Skeleton className="h-5 w-48" />
             </CardContent>
           </Card>
         ))}
@@ -49,20 +49,20 @@ function StatsOverviewSkeleton() {
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         <Card>
           <CardHeader className="border-b pb-4">
-            <Skeleton className="h-5 w-36" />
-            <Skeleton className="h-4 w-56" />
+            <Skeleton className="h-6 w-40" />
+            <Skeleton className="h-5 w-60" />
           </CardHeader>
           <CardContent className="pt-4">
-            <Skeleton className="h-[240px] w-full" />
+            <Skeleton className="h-[260px] w-full" />
           </CardContent>
         </Card>
         <Card>
           <CardHeader className="border-b pb-4">
-            <Skeleton className="h-5 w-36" />
-            <Skeleton className="h-4 w-56" />
+            <Skeleton className="h-6 w-40" />
+            <Skeleton className="h-5 w-60" />
           </CardHeader>
           <CardContent className="pt-4">
-            <Skeleton className="h-[240px] w-full" />
+            <Skeleton className="h-[260px] w-full" />
           </CardContent>
         </Card>
       </div>
@@ -70,21 +70,21 @@ function StatsOverviewSkeleton() {
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         <Card>
           <CardHeader className="border-b pb-4">
-            <Skeleton className="h-5 w-44" />
-            <Skeleton className="h-4 w-64" />
+            <Skeleton className="h-6 w-48" />
+            <Skeleton className="h-5 w-72" />
           </CardHeader>
           <CardContent className="space-y-4 pt-4">
             <Skeleton className="h-3 w-full" />
-            <Skeleton className="h-24 w-full" />
+            <Skeleton className="h-28 w-full" />
           </CardContent>
         </Card>
         <Card>
           <CardHeader className="border-b pb-4">
-            <Skeleton className="h-5 w-40" />
-            <Skeleton className="h-4 w-56" />
+            <Skeleton className="h-6 w-44" />
+            <Skeleton className="h-5 w-64" />
           </CardHeader>
           <CardContent className="pt-4">
-            <Skeleton className="h-[220px] w-full" />
+            <Skeleton className="h-[240px] w-full" />
           </CardContent>
         </Card>
       </div>
@@ -98,7 +98,7 @@ export function StatsOverview() {
   const togglePaused = useDashboardStore((state) => state.toggleLivePaused);
 
   const { data, isLoading } = useStats(paused);
-  const streamStatus = useStatsStream(paused);
+  useStatsStream(paused);
 
   if (isLoading || !data) {
     return <StatsOverviewSkeleton />;
@@ -107,7 +107,6 @@ export function StatsOverview() {
   return (
     <div className="mb-6 space-y-6">
       <LiveStatusBar
-        status={streamStatus}
         paused={paused}
         uptimeSeconds={data.uptimeSeconds}
         activeUploads={data.activeUploads}

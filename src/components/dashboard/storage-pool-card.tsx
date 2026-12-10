@@ -40,21 +40,23 @@ export function StoragePoolCard({
       <CardHeader className="border-b pb-4">
         <div className="flex items-center justify-between gap-2">
           <div>
-            <CardTitle>{t("storagePool")}</CardTitle>
-            <CardDescription>{t("storagePoolDesc")}</CardDescription>
+            <CardTitle className="text-lg">{t("storagePool")}</CardTitle>
+            <CardDescription className="text-base">
+              {t("storagePoolDesc")}
+            </CardDescription>
           </div>
           <HugeiconsIcon
             icon={HardDriveIcon}
-            className="size-4 shrink-0 text-muted-foreground"
+            className="size-5 shrink-0 text-muted-foreground"
           />
         </div>
       </CardHeader>
 
       <CardContent className="space-y-5 pt-4">
         <div className="space-y-2">
-          <div className="flex items-baseline justify-between text-sm">
+          <div className="flex items-baseline justify-between text-base">
             <span className="font-medium">{t("poolUsage")}</span>
-            <span className="font-mono text-xs text-muted-foreground tabular-nums">
+            <span className="font-mono text-sm text-muted-foreground tabular-nums">
               {formatBytes(poolUsage)} {t("of")}{" "}
               {poolLimit > 0 ? formatBytes(poolLimit) : "∞"}
               {poolLimit > 0 ? ` (${poolPct}%)` : ""}
@@ -69,7 +71,7 @@ export function StoragePoolCard({
         </div>
 
         {accounts.length === 0 ? (
-          <p className="py-4 text-center text-sm text-muted-foreground">
+          <p className="py-4 text-center text-base text-muted-foreground">
             {t("noAccounts")}
           </p>
         ) : (
@@ -83,17 +85,17 @@ export function StoragePoolCard({
               return (
                 <div
                   key={acc.id}
-                  className="space-y-2 rounded-lg border bg-muted/20 p-3"
+                  className="space-y-2.5 rounded-lg border bg-muted/20 p-4"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="truncate text-sm font-medium">
+                    <span className="truncate text-base font-medium">
                       {acc.email}
                     </span>
                     <Badge
                       variant={
                         acc.status === "connected" ? "secondary" : "destructive"
                       }
-                      className="text-[11px]"
+                      className="text-sm"
                     >
                       {acc.status === "connected"
                         ? t("statusConnected")
@@ -101,7 +103,7 @@ export function StoragePoolCard({
                     </Badge>
                   </div>
 
-                  <div className="relative h-2 w-full overflow-hidden rounded-full bg-muted">
+                  <div className="relative h-2.5 w-full overflow-hidden rounded-full bg-muted">
                     <div
                       className="absolute inset-y-0 left-0 w-full origin-left rounded-full bg-muted-foreground/30 transition-transform [transition-duration:var(--panel-open-dur)] [transition-timing-function:var(--panel-ease)] motion-reduce:transition-none"
                       style={{ transform: `scaleX(${totalPct / 100})` }}
@@ -112,7 +114,7 @@ export function StoragePoolCard({
                     />
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground tabular-nums">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground tabular-nums">
                     <span>
                       {t("g3Owned")}: {formatBytes(acc.g3Usage)} ·{" "}
                       {t("otherDrive")}: {formatBytes(otherBytes)}
@@ -124,9 +126,9 @@ export function StoragePoolCard({
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-2 pt-0.5 text-[11px] text-muted-foreground tabular-nums">
+                  <div className="flex items-center gap-2 pt-0.5 text-sm text-muted-foreground tabular-nums">
                     <span className="shrink-0">{t("dailyCap")}:</span>
-                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
+                    <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
                       <div
                         className={cn(
                           "h-full w-full origin-left rounded-full transition-transform [transition-duration:var(--panel-open-dur)] [transition-timing-function:var(--panel-ease)] motion-reduce:transition-none",

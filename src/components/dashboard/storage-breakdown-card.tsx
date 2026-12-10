@@ -120,13 +120,19 @@ export function StorageBreakdownCard({
   return (
     <Card>
       <CardHeader className="border-b pb-4">
-        <CardTitle>{t("storageBreakdown")}</CardTitle>
-        <CardDescription>{t("storageBreakdownDesc")}</CardDescription>
+        <CardTitle className="text-lg">{t("storageBreakdown")}</CardTitle>
+        <CardDescription className="text-base">
+          {t("storageBreakdownDesc")}
+        </CardDescription>
         <CardAction>
           <Tabs value={mode} onValueChange={(v) => setMode(v as BreakdownMode)}>
             <TabsList>
-              <TabsTrigger value="buckets">{t("byBucket")}</TabsTrigger>
-              <TabsTrigger value="types">{t("byType")}</TabsTrigger>
+              <TabsTrigger value="buckets" className="text-sm">
+                {t("byBucket")}
+              </TabsTrigger>
+              <TabsTrigger value="types" className="text-sm">
+                {t("byType")}
+              </TabsTrigger>
             </TabsList>
           </Tabs>
         </CardAction>
@@ -134,15 +140,15 @@ export function StorageBreakdownCard({
 
       <CardContent className="pt-4">
         {slices.length === 0 ? (
-          <div className="flex h-[240px] items-center justify-center text-sm text-muted-foreground">
+          <div className="flex h-[260px] items-center justify-center text-base text-muted-foreground">
             {t("noObjects")}
           </div>
         ) : (
-          <div className="grid grid-cols-1 items-center gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 items-center gap-6 sm:grid-cols-[210px_1fr]">
             <div className="relative">
               <ChartContainer
                 config={chartConfig}
-                className="mx-auto aspect-square max-h-[220px]"
+                className="mx-auto aspect-square max-h-[240px] text-sm"
               >
                 <PieChart>
                   <ChartTooltip
@@ -150,6 +156,7 @@ export function StorageBreakdownCard({
                     content={
                       <ChartTooltipContent
                         hideLabel
+                        className="text-sm"
                         formatter={(value, name, item) => {
                           const payload = item.payload as SliceItem;
                           return (
@@ -171,8 +178,8 @@ export function StorageBreakdownCard({
                     data={slices}
                     dataKey="size"
                     nameKey="name"
-                    innerRadius={56}
-                    outerRadius={86}
+                    innerRadius={64}
+                    outerRadius={96}
                     strokeWidth={2}
                     paddingAngle={2}
                     isAnimationActive={false}
@@ -185,31 +192,33 @@ export function StorageBreakdownCard({
               </ChartContainer>
 
               <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-                <span className="text-lg font-semibold tabular-nums">
+                <span className="text-2xl font-semibold tabular-nums">
                   {formatBytes(totalSize)}
                 </span>
-                <span className="text-[11px] text-muted-foreground tabular-nums">
+                <span className="text-sm text-muted-foreground tabular-nums">
                   {formatCount(totalObjects)} {t("objects").toLowerCase()}
                 </span>
               </div>
             </div>
 
-            <div className="space-y-2.5">
+            <div className="space-y-3">
               {slices.map((slice) => (
                 <div
                   key={slice.name}
-                  className="flex items-center justify-between gap-2 text-sm"
+                  className="flex items-center justify-between gap-3 text-base"
                 >
-                  <div className="flex min-w-0 items-center gap-2">
+                  <div className="flex min-w-0 items-center gap-2.5">
                     <span
-                      className="size-2.5 shrink-0 rounded-sm"
+                      className="size-3 shrink-0 rounded-sm"
                       style={{ backgroundColor: slice.fill }}
                     />
                     <span className="truncate font-medium">{slice.name}</span>
                   </div>
-                  <div className="shrink-0 text-right font-mono text-xs text-muted-foreground tabular-nums">
-                    <div>{formatBytes(slice.size)}</div>
-                    <div className="text-[11px]">
+                  <div className="shrink-0 text-right font-mono text-sm text-muted-foreground tabular-nums">
+                    <div className="text-foreground">
+                      {formatBytes(slice.size)}
+                    </div>
+                    <div>
                       {formatCount(slice.objects)} {t("objects").toLowerCase()}
                     </div>
                   </div>

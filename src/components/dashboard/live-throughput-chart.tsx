@@ -55,16 +55,22 @@ export function LiveThroughputChart({ series }: LiveThroughputChartProps) {
   return (
     <Card>
       <CardHeader className="border-b pb-4">
-        <CardTitle>{t("liveThroughput")}</CardTitle>
-        <CardDescription>{t("liveThroughputDesc")}</CardDescription>
+        <CardTitle className="text-lg">{t("liveThroughput")}</CardTitle>
+        <CardDescription className="text-base">
+          {t("liveThroughputDesc")}
+        </CardDescription>
         <CardAction>
           <Tabs
             value={mode}
             onValueChange={(v) => setMode(v as LiveMetricMode)}
           >
             <TabsList>
-              <TabsTrigger value="bandwidth">{t("bandwidth")}</TabsTrigger>
-              <TabsTrigger value="ops">{t("operations")}</TabsTrigger>
+              <TabsTrigger value="bandwidth" className="text-sm">
+                {t("bandwidth")}
+              </TabsTrigger>
+              <TabsTrigger value="ops" className="text-sm">
+                {t("operations")}
+              </TabsTrigger>
             </TabsList>
           </Tabs>
         </CardAction>
@@ -73,7 +79,7 @@ export function LiveThroughputChart({ series }: LiveThroughputChartProps) {
       <CardContent className="pt-4">
         <ChartContainer
           config={mode === "bandwidth" ? bandwidthConfig : opsConfig}
-          className="h-[240px] w-full"
+          className="h-[260px] w-full text-sm"
         >
           <AreaChart data={chartData} margin={{ left: 4, right: 8, top: 8 }}>
             <defs>
@@ -126,7 +132,7 @@ export function LiveThroughputChart({ series }: LiveThroughputChartProps) {
             <YAxis
               tickLine={false}
               axisLine={false}
-              width={72}
+              width={86}
               tickFormatter={(value: number) =>
                 mode === "bandwidth" ? formatRate(value) : String(value)
               }
@@ -135,6 +141,7 @@ export function LiveThroughputChart({ series }: LiveThroughputChartProps) {
               cursor={false}
               content={
                 <ChartTooltipContent
+                  className="text-sm"
                   formatter={(value, name) => (
                     <div className="flex flex-1 items-center justify-between gap-4">
                       <span className="text-muted-foreground">{name}</span>

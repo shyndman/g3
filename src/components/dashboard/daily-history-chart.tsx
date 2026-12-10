@@ -4,7 +4,6 @@ import { useTranslations } from "next-intl";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import {
   Card,
-  CardAction,
   CardContent,
   CardDescription,
   CardHeader,
@@ -64,17 +63,25 @@ export function DailyHistoryChart({ daily }: DailyHistoryChartProps) {
 
   return (
     <Card>
-      <CardHeader className="border-b pb-4">
-        <CardTitle>{t("dailyHistory")}</CardTitle>
-        <CardDescription>{t("dailyHistoryDesc")}</CardDescription>
-        <CardAction className="flex flex-wrap items-center gap-2">
+      <CardHeader className="flex flex-wrap items-start justify-between gap-3 border-b pb-4">
+        <div className="space-y-1">
+          <CardTitle className="text-lg">{t("dailyHistory")}</CardTitle>
+          <CardDescription className="text-base">
+            {t("dailyHistoryDesc")}
+          </CardDescription>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
           <Tabs
             value={metric}
             onValueChange={(v) => setMetric(v as HistoryMetricMode)}
           >
             <TabsList>
-              <TabsTrigger value="bytes">{t("bytes")}</TabsTrigger>
-              <TabsTrigger value="ops">{t("operations")}</TabsTrigger>
+              <TabsTrigger value="bytes" className="text-sm">
+                {t("bytes")}
+              </TabsTrigger>
+              <TabsTrigger value="ops" className="text-sm">
+                {t("operations")}
+              </TabsTrigger>
             </TabsList>
           </Tabs>
 
@@ -83,17 +90,21 @@ export function DailyHistoryChart({ daily }: DailyHistoryChartProps) {
             onValueChange={(v) => setRange(v as HistoryRange)}
           >
             <TabsList>
-              <TabsTrigger value="7d">{t("last7d")}</TabsTrigger>
-              <TabsTrigger value="30d">{t("last30d")}</TabsTrigger>
+              <TabsTrigger value="7d" className="text-sm">
+                {t("last7d")}
+              </TabsTrigger>
+              <TabsTrigger value="30d" className="text-sm">
+                {t("last30d")}
+              </TabsTrigger>
             </TabsList>
           </Tabs>
-        </CardAction>
+        </div>
       </CardHeader>
 
       <CardContent className="pt-4">
         <ChartContainer
           config={metric === "bytes" ? bytesConfig : opsConfig}
-          className="h-[240px] w-full"
+          className="h-[260px] w-full text-sm"
         >
           <BarChart data={chartData} margin={{ left: 4, right: 8, top: 8 }}>
             <CartesianGrid vertical={false} strokeDasharray="3 3" />
@@ -102,12 +113,13 @@ export function DailyHistoryChart({ daily }: DailyHistoryChartProps) {
               tickLine={false}
               axisLine={false}
               tickMargin={8}
-              minTickGap={range === "30d" ? 20 : 8}
+              interval={range === "7d" ? 0 : "preserveStartEnd"}
+              minTickGap={range === "30d" ? 20 : 0}
             />
             <YAxis
               tickLine={false}
               axisLine={false}
-              width={64}
+              width={78}
               tickFormatter={(value: number) =>
                 metric === "bytes" ? formatBytes(value) : formatCount(value)
               }
@@ -116,6 +128,7 @@ export function DailyHistoryChart({ daily }: DailyHistoryChartProps) {
               cursor={false}
               content={
                 <ChartTooltipContent
+                  className="text-sm"
                   formatter={(value, name) => (
                     <div className="flex flex-1 items-center justify-between gap-4">
                       <span className="text-muted-foreground">{name}</span>

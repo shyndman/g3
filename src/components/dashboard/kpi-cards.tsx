@@ -11,8 +11,8 @@ import {
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { useTranslations } from "next-intl";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { PopNumber } from "@/components/ui/pop-number";
 import type { StatsDTO } from "@/hooks/use-stats";
+import { FlashNumber } from "./flash-number";
 import {
   formatBytes,
   formatCount,
@@ -89,21 +89,21 @@ export function KpiCards({ data }: KpiCardsProps) {
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
       {cards.map((card) => (
-        <Card key={card.id} className="gap-2 py-4">
+        <Card key={card.id} className="gap-2 py-5">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-1">
-            <CardTitle className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+            <CardTitle className="text-base font-medium text-muted-foreground">
               {card.label}
             </CardTitle>
             <HugeiconsIcon
               icon={card.icon}
-              className="size-4 text-muted-foreground"
+              className="size-5 text-muted-foreground"
             />
           </CardHeader>
-          <CardContent className="space-y-1">
-            <div className="text-2xl font-semibold tracking-tight tabular-nums">
-              <PopNumber value={card.value} />
+          <CardContent className="space-y-1.5">
+            <div className="text-3xl font-semibold tracking-tight tabular-nums">
+              <FlashNumber value={card.value} />
             </div>
-            <p className="truncate text-xs text-muted-foreground tabular-nums">
+            <p className="truncate text-base text-muted-foreground tabular-nums">
               {card.sublabel}
             </p>
           </CardContent>
