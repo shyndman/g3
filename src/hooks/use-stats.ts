@@ -84,11 +84,6 @@ export interface StreamTickDTO {
   bytesInPerSec: number;
   bytesOutPerSec: number;
   opsPerSec: number;
-  buckets: number;
-  objects: number;
-  totalSize: number;
-  today: TrafficTotalsDTO;
-  allTime: TrafficTotalsDTO;
 }
 
 export type StreamStatus = "connecting" | "live" | "paused" | "reconnecting";
@@ -109,7 +104,24 @@ export function useStats(paused = false) {
   });
 }
 
+function addPointToTotals(
+  totals: TrafficTotalsDTO,
+  point: LivePointDTO,
+): TrafficTotalsDTO {
+  return {
+    bytesIn: totals.bytesIn + point.bytesIn,
+    bytesOut: totals.bytesOut + point.bytesOut,
+    puts: totals.puts + point.writes,
+    gets: totals.gets + point.reads,
+    deletes: totals.deletes + point.deletes,
+    errors: totals.errors + point.errors,
+  };
+}
+
 function mergeStreamTick(prev: StatsDTO, tick: StreamTickDTO): StatsDTO {
+  const alreadySeen = prev.liveSeries.some(
+    (p) => p.timestamp === tick.point.timestamp,
+  );
   const series = prev.liveSeries.filter(
     (p) => p.timestamp !== tick.point.timestamp,
   );
@@ -119,23 +131,27 @@ function mergeStreamTick(prev: StatsDTO, tick: StreamTickDTO): StatsDTO {
       ? series.slice(series.length - LIVE_WINDOW_POINTS)
       : series;
 
+  const today = alreadySeen
+    ? prev.today
+    : addPointToTotals(prev.today, tick.point);
+  const allTime = alreadySeen
+    ? prev.allTime
+    : addPointToTotals(prev.allTime, tick.point);
+
   const daily = prev.daily.map((day, idx) =>
-    idx === prev.daily.length - 1 ? { ...day, ...tick.today } : day,
+    idx === prev.daily.length - 1 ? { ...day, ...today } : day,
   );
 
   return {
     ...prev,
-    buckets: tick.buckets,
-    objects: tick.objects,
-    totalSize: tick.totalSize,
     uptimeSeconds: tick.uptimeSeconds,
     activeUploads: tick.activeUploads,
     activeDownloads: tick.activeDownloads,
     bytesInPerSec: tick.bytesInPerSec,
     bytesOutPerSec: tick.bytesOutPerSec,
     opsPerSec: tick.opsPerSec,
-    today: tick.today,
-    allTime: tick.allTime,
+    today,
+    allTime,
     liveSeries: trimmed,
     daily,
   };

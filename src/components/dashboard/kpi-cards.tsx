@@ -53,7 +53,7 @@ export function KpiCards({ data }: KpiCardsProps) {
       id: "req-rate",
       label: t("requestsPerSec"),
       value: formatOpsRate(data.opsPerSec),
-      sublabel: `${formatCount(data.today.errors)} ${t("errors").toLowerCase()} today`,
+      sublabel: `${formatCount(data.today.errors)} ${t("errors").toLowerCase()} ${t("today")}`,
       icon: Activity01Icon,
     },
     {

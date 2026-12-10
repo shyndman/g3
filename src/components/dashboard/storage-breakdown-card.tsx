@@ -50,6 +50,7 @@ interface SliceItem {
 
 function buildSlices(
   items: Array<{ name: string; size: number; objects: number }>,
+  otherLabel: string,
 ): SliceItem[] {
   const nonEmpty = items.filter((item) => item.size > 0 || item.objects > 0);
   if (nonEmpty.length <= MAX_SLICES) {
@@ -59,15 +60,19 @@ function buildSlices(
     }));
   }
 
-  const head = nonEmpty.slice(0, MAX_SLICES - 1);
-  const tail = nonEmpty.slice(MAX_SLICES - 1);
+  // Keep any pre-existing "Other" entry in the rolled-up overflow bucket so
+  // we never emit duplicate "Other" slices or React key collisions.
+  const regular = nonEmpty.filter((item) => item.name !== otherLabel);
+  const existingOther = nonEmpty.filter((item) => item.name === otherLabel);
+  const head = regular.slice(0, MAX_SLICES - 1);
+  const tail = [...regular.slice(MAX_SLICES - 1), ...existingOther];
   const other = tail.reduce(
     (acc, item) => ({
-      name: "Other",
+      name: otherLabel,
       size: acc.size + item.size,
       objects: acc.objects + item.objects,
     }),
-    { name: "Other", size: 0, objects: 0 },
+    { name: otherLabel, size: 0, objects: 0 },
   );
 
   return [...head, other].map((item, idx) => ({
@@ -87,6 +92,7 @@ export function StorageBreakdownCard({
   const mode = useDashboardStore((state) => state.breakdownMode);
   const setMode = useDashboardStore((state) => state.setBreakdownMode);
 
+  const otherLabel = t("other");
   const slices =
     mode === "buckets"
       ? buildSlices(
@@ -95,6 +101,7 @@ export function StorageBreakdownCard({
             size: b.size,
             objects: b.objects,
           })),
+          otherLabel,
         )
       : buildSlices(
           contentTypes.map((c) => ({
@@ -102,6 +109,7 @@ export function StorageBreakdownCard({
             size: c.size,
             objects: c.objects,
           })),
+          otherLabel,
         );
 
   const chartConfig = slices.reduce<ChartConfig>((acc, slice) => {
@@ -167,6 +175,7 @@ export function StorageBreakdownCard({
                     outerRadius={86}
                     strokeWidth={2}
                     paddingAngle={2}
+                    isAnimationActive={false}
                   >
                     {slices.map((slice) => (
                       <Cell key={slice.name} fill={slice.fill} />

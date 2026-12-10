@@ -359,6 +359,7 @@ func (s *Server) getObject(w http.ResponseWriter, r *http.Request, b *store.Buck
 		return
 	}
 	if err != nil {
+		s.telemetry.RecordError()
 		writeS3Error(w, http.StatusInternalServerError, "InternalError", err.Error(), key)
 		return
 	}
@@ -372,6 +373,7 @@ func (s *Server) getObject(w http.ResponseWriter, r *http.Request, b *store.Buck
 	if !withBody { // HEAD
 		w.Header().Set("Content-Length", strconv.FormatInt(o.Size, 10))
 		w.WriteHeader(http.StatusOK)
+		s.telemetry.RecordRead()
 		return
 	}
 
@@ -438,7 +440,10 @@ func (s *Server) serveSingle(w http.ResponseWriter, r *http.Request, o *store.Ob
 		w.WriteHeader(http.StatusOK)
 	}
 	tw := &telemetryWriter{w: w, onBytes: s.telemetry.RecordBytesOut}
-	_, _ = io.Copy(tw, resp.Body)
+	if _, err := io.Copy(tw, resp.Body); err != nil {
+		s.telemetry.RecordError()
+		return
+	}
 	s.telemetry.RecordRead()
 }
 
@@ -464,7 +469,10 @@ func (s *Server) serveMultipart(w http.ResponseWriter, r *http.Request, o *store
 		w.WriteHeader(http.StatusOK)
 	}
 	tw := &telemetryWriter{w: w, onBytes: s.telemetry.RecordBytesOut}
-	_, _ = io.Copy(tw, reader)
+	if _, err := io.Copy(tw, reader); err != nil {
+		s.telemetry.RecordError()
+		return
+	}
 	s.telemetry.RecordRead()
 }
 

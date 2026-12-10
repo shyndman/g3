@@ -404,7 +404,11 @@
     "byType": "File Types",
     "noObjects": "No objects stored yet.",
     "opsCount": "ops",
-    "connected": "connected"
+    "connected": "connected",
+    "today": "today",
+    "other": "Other",
+    "statusConnected": "connected",
+    "statusDisconnected": "disconnected"
   },
   "objects": {
     "title": "Files",

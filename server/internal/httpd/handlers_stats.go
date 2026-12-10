@@ -37,22 +37,6 @@ type dashboardStatsDTO struct {
 	ContentTypeBreakdown []store.ContentTypeStat  `json:"contentTypeBreakdown"`
 }
 
-// streamTickDTO is pushed once per second over GET /api/stats/stream.
-type streamTickDTO struct {
-	Point           telemetry.LivePoint `json:"point"`
-	ActiveUploads   int64               `json:"activeUploads"`
-	ActiveDownloads int64               `json:"activeDownloads"`
-	UptimeSeconds   int64               `json:"uptimeSeconds"`
-	BytesInPerSec   float64             `json:"bytesInPerSec"`
-	BytesOutPerSec  float64             `json:"bytesOutPerSec"`
-	OpsPerSec       float64             `json:"opsPerSec"`
-	Buckets         int                 `json:"buckets"`
-	Objects         int                 `json:"objects"`
-	TotalSize       int64               `json:"totalSize"`
-	Today           store.TrafficTotals `json:"today"`
-	AllTime         store.TrafficTotals `json:"allTime"`
-}
-
 func (a *api) getStats(w http.ResponseWriter, r *http.Request) {
 	if a.authorize(w, r, "storage.read") == nil {
 		return
@@ -154,6 +138,8 @@ func (a *api) streamStats(w http.ResponseWriter, r *http.Request) {
 	ticks, unsub := a.engine.Telemetry().Subscribe()
 	defer unsub()
 
+	// Stream live 1-second telemetry ticks directly from memory (no per-second
+	// SQLite queries per client; breakdowns refresh via GET /api/stats).
 	ctx := r.Context()
 	for {
 		select {
@@ -163,8 +149,7 @@ func (a *api) streamStats(w http.ResponseWriter, r *http.Request) {
 			if !open {
 				return
 			}
-			payload := a.enrichTick(tick)
-			raw, err := json.Marshal(payload)
+			raw, err := json.Marshal(tick)
 			if err != nil {
 				continue
 			}
@@ -174,30 +159,4 @@ func (a *api) streamStats(w http.ResponseWriter, r *http.Request) {
 			flusher.Flush()
 		}
 	}
-}
-
-func (a *api) enrichTick(tick telemetry.LiveTick) streamTickDTO {
-	dto := streamTickDTO{
-		Point:           tick.Point,
-		ActiveUploads:   tick.ActiveUploads,
-		ActiveDownloads: tick.ActiveDownloads,
-		UptimeSeconds:   tick.UptimeSeconds,
-		BytesInPerSec:   tick.BytesInPerSec,
-		BytesOutPerSec:  tick.BytesOutPerSec,
-		OpsPerSec:       tick.OpsPerSec,
-	}
-
-	if st, err := a.store.Stats(); err == nil {
-		dto.Buckets = st.Buckets
-		dto.Objects = st.Objects
-		dto.TotalSize = st.TotalSize
-	}
-	if daily, err := a.store.DailyStatsRange(1); err == nil && len(daily) > 0 {
-		dto.Today = daily[0].TrafficTotals
-	}
-	if allTime, err := a.store.AllTimeStats(); err == nil {
-		dto.AllTime = allTime
-	}
-
-	return dto
 }

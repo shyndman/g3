@@ -24,7 +24,7 @@ import {
   type LiveMetricMode,
   useDashboardStore,
 } from "@/stores/use-dashboard-store";
-import { formatBytes, formatRate, formatTimeTick } from "./stats-format";
+import { formatRate, formatTimeTick } from "./stats-format";
 
 interface LiveThroughputChartProps {
   series: LivePointDTO[];
@@ -126,9 +126,9 @@ export function LiveThroughputChart({ series }: LiveThroughputChartProps) {
             <YAxis
               tickLine={false}
               axisLine={false}
-              width={64}
+              width={72}
               tickFormatter={(value: number) =>
-                mode === "bandwidth" ? formatBytes(value) : String(value)
+                mode === "bandwidth" ? formatRate(value) : String(value)
               }
             />
             <ChartTooltip

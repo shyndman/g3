@@ -62,7 +62,7 @@ export function StoragePoolCard({
           </div>
           <div className="h-2.5 w-full overflow-hidden rounded-full bg-muted">
             <div
-              className="h-full origin-left rounded-full bg-primary transition-transform duration-500"
+              className="h-full origin-left rounded-full bg-primary transition-transform [transition-duration:var(--panel-open-dur)] [transition-timing-function:var(--panel-ease)] motion-reduce:transition-none"
               style={{ transform: `scaleX(${poolPct / 100})` }}
             />
           </div>
@@ -95,17 +95,19 @@ export function StoragePoolCard({
                       }
                       className="text-[11px]"
                     >
-                      {acc.status}
+                      {acc.status === "connected"
+                        ? t("statusConnected")
+                        : t("statusDisconnected")}
                     </Badge>
                   </div>
 
                   <div className="relative h-2 w-full overflow-hidden rounded-full bg-muted">
                     <div
-                      className="absolute inset-y-0 left-0 w-full origin-left rounded-full bg-muted-foreground/30 transition-transform duration-500"
+                      className="absolute inset-y-0 left-0 w-full origin-left rounded-full bg-muted-foreground/30 transition-transform [transition-duration:var(--panel-open-dur)] [transition-timing-function:var(--panel-ease)] motion-reduce:transition-none"
                       style={{ transform: `scaleX(${totalPct / 100})` }}
                     />
                     <div
-                      className="absolute inset-y-0 left-0 w-full origin-left rounded-full bg-[var(--chart-1)] transition-transform duration-500"
+                      className="absolute inset-y-0 left-0 w-full origin-left rounded-full bg-[var(--chart-1)] transition-transform [transition-duration:var(--panel-open-dur)] [transition-timing-function:var(--panel-ease)] motion-reduce:transition-none"
                       style={{ transform: `scaleX(${g3Pct / 100})` }}
                     />
                   </div>
@@ -127,7 +129,7 @@ export function StoragePoolCard({
                     <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
                       <div
                         className={cn(
-                          "h-full w-full origin-left rounded-full transition-transform duration-500",
+                          "h-full w-full origin-left rounded-full transition-transform [transition-duration:var(--panel-open-dur)] [transition-timing-function:var(--panel-ease)] motion-reduce:transition-none",
                           dailyPct >= 85
                             ? "bg-destructive"
                             : "bg-[var(--chart-2)]",

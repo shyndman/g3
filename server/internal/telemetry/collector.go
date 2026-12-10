@@ -112,19 +112,19 @@ func (c *Collector) Start(ctx context.Context) {
 
 // BeginUpload increments the active upload gauge and returns a release closure.
 func (c *Collector) BeginUpload() func() {
-	c.activeUploads.Add(1)
-	var once sync.Once
-	return func() {
-		once.Do(func() { c.activeUploads.Add(-1) })
-	}
+	return beginGauge(&c.activeUploads)
 }
 
 // BeginDownload increments the active download gauge and returns a release closure.
 func (c *Collector) BeginDownload() func() {
-	c.activeDownloads.Add(1)
+	return beginGauge(&c.activeDownloads)
+}
+
+func beginGauge(gauge *atomic.Int64) func() {
+	gauge.Add(1)
 	var once sync.Once
 	return func() {
-		once.Do(func() { c.activeDownloads.Add(-1) })
+		once.Do(func() { gauge.Add(-1) })
 	}
 }
 
@@ -345,7 +345,7 @@ func trailingRates(series []LivePoint) (bytesIn, bytesOut, ops float64) {
 		p := series[i]
 		sumIn += p.BytesIn
 		sumOut += p.BytesOut
-		sumOps += p.Reads + p.Writes + p.Deletes
+		sumOps += p.Reads + p.Writes + p.Deletes + p.Errors
 	}
 
 	return float64(sumIn) / count, float64(sumOut) / count, float64(sumOps) / count

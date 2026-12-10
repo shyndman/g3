@@ -137,11 +137,13 @@ export function DailyHistoryChart({ daily }: DailyHistoryChartProps) {
                   dataKey="bytesIn"
                   fill="var(--color-bytesIn)"
                   radius={[4, 4, 0, 0]}
+                  isAnimationActive={false}
                 />
                 <Bar
                   dataKey="bytesOut"
                   fill="var(--color-bytesOut)"
                   radius={[4, 4, 0, 0]}
+                  isAnimationActive={false}
                 />
               </>
             ) : (
@@ -151,18 +153,21 @@ export function DailyHistoryChart({ daily }: DailyHistoryChartProps) {
                   stackId="ops"
                   fill="var(--color-gets)"
                   radius={[0, 0, 0, 0]}
+                  isAnimationActive={false}
                 />
                 <Bar
                   dataKey="puts"
                   stackId="ops"
                   fill="var(--color-puts)"
                   radius={[0, 0, 0, 0]}
+                  isAnimationActive={false}
                 />
                 <Bar
                   dataKey="deletes"
                   stackId="ops"
                   fill="var(--color-deletes)"
                   radius={[4, 4, 0, 0]}
+                  isAnimationActive={false}
                 />
               </>
             )}
