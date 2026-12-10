@@ -58,8 +58,12 @@ func (s *Server) InitiateMultipart(bucket *store.Bucket, key, contentType, metad
 
 // UploadPart streams one part to a balancer-chosen account and records it.
 func (s *Server) UploadPart(ctx context.Context, mu *store.MultipartUpload, partNumber int, body io.Reader) (string, error) {
+	doneUpload := s.telemetry.BeginUpload()
+	defer doneUpload()
+
 	acc, refresh, err := s.pickAccount(mu.Key)
 	if err != nil {
+		s.telemetry.RecordError()
 		return "", err
 	}
 	folderID := ""
@@ -67,19 +71,25 @@ func (s *Server) UploadPart(ctx context.Context, mu *store.MultipartUpload, part
 		folderID = acc.FolderID.String
 	}
 	hasher := md5.New()
-	counter := &countingReader{r: io.TeeReader(body, hasher)}
+	counter := &countingReader{
+		r:       io.TeeReader(body, hasher),
+		onBytes: s.telemetry.RecordBytesIn,
+	}
 
 	fileID, err := s.drive.Upload(ctx, refresh, folderID,
 		driveNameForPart(mu.UploadID, partNumber), "application/octet-stream", counter)
 	if err != nil {
+		s.telemetry.RecordError()
 		return "", err
 	}
 	etag := hex.EncodeToString(hasher.Sum(nil))
 	staged := []manifestPart{{AccountID: acc.ID, DriveFileID: fileID}}
 	if err := s.store.PutPart(mu.UploadID, partNumber, acc.ID, fileID, counter.n, etag); err != nil {
+		s.telemetry.RecordError()
 		return "", s.abandon(ctx, staged, err)
 	}
 	s.store.AddDailyUsage(acc.ID, counter.n, todayUTC())
+	s.telemetry.RecordWrite()
 	return etag, nil
 }
 

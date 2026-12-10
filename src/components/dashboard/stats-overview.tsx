@@ -1,89 +1,140 @@
 "use client";
 
-import { useTranslations } from "next-intl";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useStats } from "@/hooks/use-stats";
+import { useStats, useStatsStream } from "@/hooks/use-stats";
+import { useDashboardStore } from "@/stores/use-dashboard-store";
+import { DailyHistoryChart } from "./daily-history-chart";
+import { KpiCards } from "./kpi-cards";
+import { LiveStatusBar } from "./live-status-bar";
+import { LiveThroughputChart } from "./live-throughput-chart";
+import { StorageBreakdownCard } from "./storage-breakdown-card";
+import { StoragePoolCard } from "./storage-pool-card";
 
-function formatBytes(n: number): string {
-  if (!n || n < 0) return "0 B";
-  const units = ["B", "KB", "MB", "GB", "TB", "PB"];
-  const i = Math.min(
-    units.length - 1,
-    Math.floor(Math.log(n) / Math.log(1024)),
-  );
-  return `${(n / 1024 ** i).toFixed(i ? 1 : 0)} ${units[i]}`;
-}
+const SKELETON_CARD_IDS = [
+  "live",
+  "req",
+  "objects",
+  "accounts",
+  "today",
+  "all-time",
+] as const;
 
-/** At-a-glance G3 metrics for the dashboard landing. */
-export function StatsOverview() {
-  const t = useTranslations("dashboard");
-  const { data, isLoading } = useStats();
-
-  const pct =
-    data && data.poolLimit > 0
-      ? Math.min(100, Math.round((data.poolUsage / data.poolLimit) * 100))
-      : 0;
-
-  const cards = [
-    { label: t("buckets"), value: data ? String(data.buckets) : "—" },
-    { label: t("objects"), value: data ? String(data.objects) : "—" },
-    { label: t("stored"), value: data ? formatBytes(data.totalSize) : "—" },
-    {
-      label: t("accounts"),
-      value: data ? `${data.connectedAccounts}/${data.accounts}` : "—",
-    },
-  ];
-
+function StatsOverviewSkeleton() {
   return (
-    <div className="mb-6 space-y-4">
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        {cards.map((c) => (
-          <Card key={c.label}>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">
-                {c.label}
-              </CardTitle>
+    <div className="mb-6 space-y-6">
+      <div className="flex h-[46px] items-center justify-between rounded-xl border bg-card px-4">
+        <div className="flex items-center gap-3">
+          <Skeleton className="h-5 w-16 rounded-full" />
+          <Skeleton className="h-4 w-28" />
+          <Skeleton className="h-5 w-24 rounded-full" />
+        </div>
+        <Skeleton className="h-7 w-20" />
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        {SKELETON_CARD_IDS.map((id) => (
+          <Card key={id} className="gap-2 py-4">
+            <CardHeader className="pb-1">
+              <Skeleton className="h-3.5 w-28" />
             </CardHeader>
-            <CardContent>
-              {isLoading ? (
-                <Skeleton className="h-8 w-20" />
-              ) : (
-                <span className="text-2xl font-semibold tabular-nums">
-                  {c.value}
-                </span>
-              )}
+            <CardContent className="space-y-2">
+              <Skeleton className="h-8 w-24" />
+              <Skeleton className="h-3.5 w-40" />
             </CardContent>
           </Card>
         ))}
       </div>
 
-      <Card>
-        <CardHeader className="pb-2">
-          <CardTitle className="text-sm font-medium text-muted-foreground">
-            {t("poolUsage")}
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          {isLoading || !data ? (
-            <Skeleton className="h-2 w-full" />
-          ) : (
-            <>
-              <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
-                <div
-                  className="h-full rounded-full bg-primary transition-[width] duration-500"
-                  style={{ width: `${pct}%` }}
-                />
-              </div>
-              <span className="mt-2 block text-xs text-muted-foreground">
-                {formatBytes(data.poolUsage)} {t("of")}{" "}
-                {data.poolLimit > 0 ? formatBytes(data.poolLimit) : "∞"}
-                {data.poolLimit > 0 ? ` (${pct}%)` : ""}
-              </span>
-            </>
-          )}
-        </CardContent>
-      </Card>
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+        <Card>
+          <CardHeader className="border-b pb-4">
+            <Skeleton className="h-5 w-36" />
+            <Skeleton className="h-4 w-56" />
+          </CardHeader>
+          <CardContent className="pt-4">
+            <Skeleton className="h-[240px] w-full" />
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="border-b pb-4">
+            <Skeleton className="h-5 w-36" />
+            <Skeleton className="h-4 w-56" />
+          </CardHeader>
+          <CardContent className="pt-4">
+            <Skeleton className="h-[240px] w-full" />
+          </CardContent>
+        </Card>
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+        <Card>
+          <CardHeader className="border-b pb-4">
+            <Skeleton className="h-5 w-44" />
+            <Skeleton className="h-4 w-64" />
+          </CardHeader>
+          <CardContent className="space-y-4 pt-4">
+            <Skeleton className="h-3 w-full" />
+            <Skeleton className="h-24 w-full" />
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="border-b pb-4">
+            <Skeleton className="h-5 w-40" />
+            <Skeleton className="h-4 w-56" />
+          </CardHeader>
+          <CardContent className="pt-4">
+            <Skeleton className="h-[220px] w-full" />
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+/** Live telemetry, throughput, daily history, and storage overview dashboard. */
+export function StatsOverview() {
+  const paused = useDashboardStore((state) => state.livePaused);
+  const togglePaused = useDashboardStore((state) => state.toggleLivePaused);
+
+  const { data, isLoading } = useStats(paused);
+  const streamStatus = useStatsStream(paused);
+
+  if (isLoading || !data) {
+    return <StatsOverviewSkeleton />;
+  }
+
+  return (
+    <div className="mb-6 space-y-6">
+      <LiveStatusBar
+        status={streamStatus}
+        paused={paused}
+        uptimeSeconds={data.uptimeSeconds}
+        activeUploads={data.activeUploads}
+        activeDownloads={data.activeDownloads}
+        onTogglePause={togglePaused}
+      />
+
+      <KpiCards data={data} />
+
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+        <LiveThroughputChart series={data.liveSeries} />
+        <DailyHistoryChart daily={data.daily} />
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+        <StoragePoolCard
+          poolUsage={data.poolUsage}
+          poolLimit={data.poolLimit}
+          accounts={data.accountBreakdown}
+        />
+        <StorageBreakdownCard
+          buckets={data.bucketBreakdown}
+          contentTypes={data.contentTypeBreakdown}
+          totalSize={data.totalSize}
+          totalObjects={data.objects}
+        />
+      </div>
     </div>
   );
 }

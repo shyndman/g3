@@ -17,6 +17,7 @@ import (
 	"g3/internal/crypto"
 	"g3/internal/drive"
 	"g3/internal/store"
+	"g3/internal/telemetry"
 )
 
 func todayUTC() string { return time.Now().UTC().Format("2006-01-02") }
@@ -26,14 +27,25 @@ const rrCursorKey = "balancing_rr_cursor"
 
 // Server holds the dependencies shared by the S3 engine and HTTP handlers.
 type Server struct {
-	store  *store.Store
-	drive  *drive.Manager
-	cipher *crypto.Cipher
+	store     *store.Store
+	drive     *drive.Manager
+	cipher    *crypto.Cipher
+	telemetry *telemetry.Collector
 }
 
 // New builds an S3 Server.
 func New(st *store.Store, dr *drive.Manager, cph *crypto.Cipher) *Server {
-	return &Server{store: st, drive: dr, cipher: cph}
+	return &Server{
+		store:     st,
+		drive:     dr,
+		cipher:    cph,
+		telemetry: telemetry.New(st),
+	}
+}
+
+// Telemetry returns the live metrics collector attached to this storage engine.
+func (s *Server) Telemetry() *telemetry.Collector {
+	return s.telemetry
 }
 
 // refreshFor decrypts an account's stored refresh token.
@@ -121,15 +133,22 @@ func free(a store.DriveAccount) int64 {
 	return a.StorageLimit - a.StorageUsage
 }
 
-// countingReader counts bytes read through it (to record object size).
+// countingReader counts bytes read through it (to record object size and stream
+// live ingress telemetry).
 type countingReader struct {
-	r io.Reader
-	n int64
+	r       io.Reader
+	n       int64
+	onBytes func(int64)
 }
 
 func (c *countingReader) Read(p []byte) (int, error) {
 	n, err := c.r.Read(p)
-	c.n += int64(n)
+	if n > 0 {
+		c.n += int64(n)
+		if c.onBytes != nil {
+			c.onBytes(int64(n))
+		}
+	}
 	return n, err
 }
 
@@ -144,6 +163,9 @@ const chunkSize int64 = 64 << 20 // 64 MiB
 // Drive file(s) are deleted afterward. metadata is the JSON blob of the
 // request's x-amz-meta-* headers, stored verbatim and replayed on reads.
 func (s *Server) PutObject(ctx context.Context, bucket *store.Bucket, key, contentType, metadata string, body io.Reader) (string, error) {
+	doneUpload := s.telemetry.BeginUpload()
+	defer doneUpload()
+
 	full := md5.New()
 	br := bufio.NewReaderSize(body, 1<<20)
 
@@ -156,11 +178,13 @@ func (s *Server) PutObject(ctx context.Context, bucket *store.Bucket, key, conte
 		if _, err := br.Peek(1); err == io.EOF && len(manifest) > 0 {
 			break
 		} else if err != nil && err != io.EOF {
+			s.telemetry.RecordError()
 			return "", s.abandon(ctx, manifest, err)
 		}
 
 		acc, refresh, err := s.pickAccount(key)
 		if err != nil {
+			s.telemetry.RecordError()
 			return "", s.abandon(ctx, manifest, err)
 		}
 		folderID := ""
@@ -169,12 +193,15 @@ func (s *Server) PutObject(ctx context.Context, bucket *store.Bucket, key, conte
 		}
 
 		chunkHash := md5.New()
-		counter := &countingReader{r: io.TeeReader(
-			io.LimitReader(br, chunkSize), io.MultiWriter(full, chunkHash))}
+		counter := &countingReader{
+			r:       io.TeeReader(io.LimitReader(br, chunkSize), io.MultiWriter(full, chunkHash)),
+			onBytes: s.telemetry.RecordBytesIn,
+		}
 
 		name := fmt.Sprintf("%s.part%d", key, len(manifest))
 		fileID, err := s.drive.Upload(ctx, refresh, folderID, name, contentType, counter)
 		if err != nil {
+			s.telemetry.RecordError()
 			return "", s.abandon(ctx, manifest, err)
 		}
 		manifest = append(manifest, manifestPart{
@@ -202,11 +229,13 @@ func (s *Server) PutObject(ctx context.Context, bucket *store.Bucket, key, conte
 		row.PartsJSON = marshalManifest(manifest)
 	}
 	if err := s.store.PutObject(row); err != nil {
+		s.telemetry.RecordError()
 		return "", s.abandon(ctx, manifest, err)
 	}
 	if prior != nil {
 		s.deleteBackingFiles(ctx, prior)
 	}
+	s.telemetry.RecordWrite()
 	return etag, nil
 }
 
@@ -255,10 +284,16 @@ func (s *Server) DeleteObject(ctx context.Context, bucket *store.Bucket, key str
 		return nil // S3 delete is idempotent
 	}
 	if err != nil {
+		s.telemetry.RecordError()
 		return err
 	}
 	s.deleteBackingFiles(ctx, o)
-	return s.store.DeleteObject(bucket.ID, key)
+	if err := s.store.DeleteObject(bucket.ID, key); err != nil {
+		s.telemetry.RecordError()
+		return err
+	}
+	s.telemetry.RecordDelete()
+	return nil
 }
 
 func driveNameForPart(uploadID string, part int) string {

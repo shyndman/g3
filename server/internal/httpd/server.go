@@ -86,6 +86,7 @@ func New(cfg config.Config, st *store.Store, cipher *crypto.Cipher, driveMgr *dr
 	mux.HandleFunc("GET /api/settings/balancing", a.getBalancing)
 	mux.HandleFunc("PUT /api/settings/balancing", a.setBalancing)
 	mux.HandleFunc("GET /api/stats", a.getStats)
+	mux.HandleFunc("GET /api/stats/stream", a.streamStats)
 	mux.HandleFunc("POST /api/storage/gc", a.collectGarbage)
 
 	// Account (self-service).
@@ -134,4 +135,14 @@ type statusRecorder struct {
 func (s *statusRecorder) WriteHeader(code int) {
 	s.status = code
 	s.ResponseWriter.WriteHeader(code)
+}
+
+func (s *statusRecorder) Flush() {
+	if f, ok := s.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+func (s *statusRecorder) Unwrap() http.ResponseWriter {
+	return s.ResponseWriter
 }

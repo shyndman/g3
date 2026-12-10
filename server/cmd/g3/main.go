@@ -45,6 +45,9 @@ func main() {
 
 	// One storage engine shared by the S3 API and the panel file manager.
 	engine := s3.New(st, driveMgr, cipher)
+	telemetryCtx, stopTelemetry := context.WithCancel(context.Background())
+	engine.Telemetry().Start(telemetryCtx)
+	defer stopTelemetry()
 
 	srv, err := httpd.New(cfg, st, cipher, driveMgr, engine)
 	if err != nil {

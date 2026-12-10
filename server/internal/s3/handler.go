@@ -382,14 +382,32 @@ func (s *Server) getObject(w http.ResponseWriter, r *http.Request, b *store.Buck
 	s.serveSingle(w, r, o)
 }
 
+type telemetryWriter struct {
+	w       io.Writer
+	onBytes func(int64)
+}
+
+func (tw *telemetryWriter) Write(p []byte) (int, error) {
+	n, err := tw.w.Write(p)
+	if n > 0 && tw.onBytes != nil {
+		tw.onBytes(int64(n))
+	}
+	return n, err
+}
+
 func (s *Server) serveSingle(w http.ResponseWriter, r *http.Request, o *store.ObjectRow) {
+	doneDownload := s.telemetry.BeginDownload()
+	defer doneDownload()
+
 	acc, err := s.store.DriveAccountByID(o.AccountID.String)
 	if err != nil {
+		s.telemetry.RecordError()
 		writeS3Error(w, http.StatusInternalServerError, "InternalError", "backing account missing", o.Key)
 		return
 	}
 	refresh, err := s.refreshFor(acc)
 	if err != nil {
+		s.telemetry.RecordError()
 		writeS3Error(w, http.StatusInternalServerError, "InternalError", "token error", o.Key)
 		return
 	}
@@ -405,6 +423,7 @@ func (s *Server) serveSingle(w http.ResponseWriter, r *http.Request, o *store.Ob
 
 	resp, err := s.drive.Download(r.Context(), refresh, o.DriveFileID.String, rangeHeader)
 	if err != nil {
+		s.telemetry.RecordError()
 		writeS3Error(w, http.StatusBadGateway, "InternalError", err.Error(), o.Key)
 		return
 	}
@@ -418,14 +437,20 @@ func (s *Server) serveSingle(w http.ResponseWriter, r *http.Request, o *store.Ob
 		w.Header().Set("Content-Length", strconv.FormatInt(o.Size, 10))
 		w.WriteHeader(http.StatusOK)
 	}
-	_, _ = io.Copy(w, resp.Body)
+	tw := &telemetryWriter{w: w, onBytes: s.telemetry.RecordBytesOut}
+	_, _ = io.Copy(tw, resp.Body)
+	s.telemetry.RecordRead()
 }
 
 func (s *Server) serveMultipart(w http.ResponseWriter, r *http.Request, o *store.ObjectRow) {
+	doneDownload := s.telemetry.BeginDownload()
+	defer doneDownload()
+
 	parts := parsePartsManifest(o.Parts)
 	start, end, isRange := parseRange(r.Header.Get("Range"), o.Size)
 	reader, err := s.openMultipartRange(r.Context(), parts, start, end)
 	if err != nil {
+		s.telemetry.RecordError()
 		writeS3Error(w, http.StatusBadGateway, "InternalError", err.Error(), o.Key)
 		return
 	}
@@ -438,7 +463,9 @@ func (s *Server) serveMultipart(w http.ResponseWriter, r *http.Request, o *store
 		w.Header().Set("Content-Length", strconv.FormatInt(o.Size, 10))
 		w.WriteHeader(http.StatusOK)
 	}
-	_, _ = io.Copy(w, reader)
+	tw := &telemetryWriter{w: w, onBytes: s.telemetry.RecordBytesOut}
+	_, _ = io.Copy(tw, reader)
+	s.telemetry.RecordRead()
 }
 
 func (s *Server) initiateMultipart(w http.ResponseWriter, r *http.Request, b *store.Bucket, key string) {
