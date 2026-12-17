@@ -1,3 +1,4 @@
+// Google Drive account storage queries, usage accounting, and safe removal.
 package store
 
 import (
@@ -122,10 +123,39 @@ func (s *Store) SetDriveAccountWeight(id string, weight int) error {
 // that still holds stored objects or staged multipart parts.
 var ErrAccountNotEmpty = errors.New("account still holds stored objects")
 
-// DeleteDriveAccount removes a linked account.
-func (s *Store) DeleteDriveAccount(id string) error {
-	_, err := s.DB.Exec(`DELETE FROM drive_accounts WHERE id = ?`, id)
-	return err
+// AccountBacking summarizes G3-owned bytes and backing file references for one account.
+type AccountBacking struct {
+	Bytes int64
+	Count int
+}
+
+// ManifestReadMode controls whether usage can be reported with unreadable manifests.
+type ManifestReadMode bool
+
+const (
+	SkipUnreadableManifests   ManifestReadMode = false
+	FailOnUnreadableManifests ManifestReadMode = true
+)
+
+// BackingByAccount sums G3's single-file objects, completed multipart objects,
+// and staged parts (both bytes and backing reference count) in one SQLite
+// snapshot. Completion writes the manifest before deleting the staged rows, so
+// the manifest takes precedence by file ID.
+func (s *Store) BackingByAccount(mode ManifestReadMode) (map[string]AccountBacking, error) {
+	return backingByAccount(s.DB, mode)
+}
+
+// UsageByAccount returns G3-owned bytes per account.
+func (s *Store) UsageByAccount(mode ManifestReadMode) (map[string]int64, error) {
+	backing, err := s.BackingByAccount(mode)
+	if err != nil {
+		return nil, err
+	}
+	usage := make(map[string]int64, len(backing))
+	for id, stats := range backing {
+		usage[id] = stats.Bytes
+	}
+	return usage, nil
 }
 
 // DeleteDriveAccountIfEmpty removes a linked account only if no stored objects
@@ -178,4 +208,49 @@ func (s *Store) AddDailyUsage(accountID string, bytes int64, today string) {
 		   storage_usage = storage_usage + ?
 		 WHERE id = ?`,
 		today, bytes, bytes, today, bytes, accountID)
+}
+
+type rowQuerier interface {
+	Query(query string, args ...any) (*sql.Rows, error)
+}
+
+func backingByAccount(q rowQuerier, mode ManifestReadMode) (map[string]AccountBacking, error) {
+	// a, f, and s are the account ID, Drive file ID, and size in s3.manifestPart.
+	rows, err := q.Query(`
+		WITH completed_parts(account_id, drive_file_id, size) AS MATERIALIZED (
+			SELECT part.value ->> '$.a', part.value ->> '$.f', part.value ->> '$.s'
+			FROM objects CROSS JOIN json_each(
+				CASE WHEN ? OR json_valid(objects.parts) THEN objects.parts END
+			) AS part
+			WHERE part.type = 'object'
+		), backing_bytes(account_id, size) AS (
+			SELECT account_id, size FROM objects WHERE account_id IS NOT NULL
+			UNION ALL
+			SELECT account_id, size FROM completed_parts WHERE account_id IS NOT NULL
+			UNION ALL
+			SELECT account_id, size FROM multipart_parts
+			WHERE drive_file_id NOT IN (
+				SELECT drive_file_id FROM completed_parts WHERE drive_file_id IS NOT NULL
+			)
+		)
+		SELECT account_id, COALESCE(SUM(size), 0), COUNT(*) FROM backing_bytes GROUP BY account_id
+	`, mode)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	backing := make(map[string]AccountBacking)
+	for rows.Next() {
+		var id string
+		var stats AccountBacking
+		if err := rows.Scan(&id, &stats.Bytes, &stats.Count); err != nil {
+			return nil, err
+		}
+		backing[id] = stats
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return backing, nil
 }

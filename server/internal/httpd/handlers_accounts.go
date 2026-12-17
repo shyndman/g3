@@ -1,3 +1,4 @@
+// HTTP handlers for linking, refreshing, reauthorizing, and safely unlinking Google Drive accounts.
 package httpd
 
 import (
@@ -110,14 +111,17 @@ func (a *api) connectAccount(w http.ResponseWriter, r *http.Request) {
 	if accountID := strings.TrimSpace(r.URL.Query().Get("accountId")); accountID != "" {
 		acc, err := a.store.DriveAccountByID(accountID)
 		if errors.Is(err, store.ErrNotFound) {
+			log.Printf("[accounts] reauth requested for unknown account id=%s", accountID)
 			writeError(w, http.StatusNotFound, "account not found")
 			return
 		}
 		if err != nil {
+			log.Printf("[accounts] reauth lookup failed id=%s: %v", accountID, err)
 			writeError(w, http.StatusInternalServerError, "could not read account")
 			return
 		}
 		loginHint = acc.Email
+		log.Printf("[accounts] starting reauth for id=%s email=%s", accountID, loginHint)
 	}
 	state := auth.NewID()
 	http.SetCookie(w, &http.Cookie{
@@ -244,35 +248,31 @@ func (a *api) deleteDriveAccount(w http.ResponseWriter, r *http.Request) {
 	}
 
 	id := r.PathValue("id")
-	count, err := a.store.AccountBackingCount(id)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "could not verify account usage")
-		return
-	}
-	if count > 0 {
-		writeError(w, http.StatusConflict, "Account still holds stored objects and cannot be removed.")
+	acc, accErr := a.store.DriveAccountByID(id)
+
+	// Delete atomically before revoking the Google token so a concurrent upload
+	// cannot leave an active account in SQLite with a revoked refresh token.
+	if err := a.store.DeleteDriveAccountIfEmpty(id); err != nil {
+		if errors.Is(err, store.ErrAccountNotEmpty) {
+			log.Printf("[accounts] blocked unlink id=%s by user=%s: account still holds stored objects", id, actor.Email)
+			writeError(w, http.StatusConflict, "Account still holds stored objects and cannot be removed.")
+			return
+		}
+		log.Printf("[accounts] unlink id=%s failed: %v", id, err)
+		writeError(w, http.StatusInternalServerError, "could not remove account")
 		return
 	}
 
-	if acc, err := a.store.DriveAccountByID(id); err == nil && a.drive != nil {
+	if accErr == nil && a.drive != nil {
 		if refresh, derr := a.cipher.Decrypt(acc.RefreshToken); derr != nil {
 			log.Printf("[accounts] unlink id=%s email=%s: could not decrypt refresh token for revocation: %v",
 				id, acc.Email, derr)
 		} else if rerr := a.drive.Revoke(r.Context(), refresh); rerr != nil {
-			log.Printf("[accounts] unlink id=%s email=%s: Google token revocation failed (continuing local delete): %v",
+			log.Printf("[accounts] unlink id=%s email=%s: Google token revocation failed (row already removed): %v",
 				id, acc.Email, rerr)
 		} else {
 			log.Printf("[accounts] unlink id=%s email=%s: revoked Google OAuth token", id, acc.Email)
 		}
-	}
-
-	if err := a.store.DeleteDriveAccountIfEmpty(id); err != nil {
-		if errors.Is(err, store.ErrAccountNotEmpty) {
-			writeError(w, http.StatusConflict, "Account still holds stored objects and cannot be removed.")
-			return
-		}
-		writeError(w, http.StatusInternalServerError, "could not remove account")
-		return
 	}
 
 	log.Printf("[accounts] unlinked Drive account id=%s by user=%s", id, actor.Email)
