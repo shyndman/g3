@@ -80,9 +80,14 @@ func (m *Manager) Configured() bool {
 }
 
 // AuthURL builds the consent URL. Offline + forced consent guarantees a refresh
-// token even on re-link.
-func (m *Manager) AuthURL(state string) string {
-	return m.oauth.AuthCodeURL(state, oauth2.AccessTypeOffline, oauth2.ApprovalForce)
+// token even on re-link. When loginHint is non-empty, Google pre-selects that
+// account during OAuth consent.
+func (m *Manager) AuthURL(state, loginHint string) string {
+	opts := []oauth2.AuthCodeOption{oauth2.AccessTypeOffline, oauth2.ApprovalForce}
+	if loginHint != "" {
+		opts = append(opts, oauth2.SetAuthURLParam("login_hint", loginHint))
+	}
+	return m.oauth.AuthCodeURL(state, opts...)
 }
 
 // Exchange swaps an authorization code for a token (incl. refresh token).

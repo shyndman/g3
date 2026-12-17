@@ -4,8 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"log"
 	"net/http"
+	"strings"
 	"time"
 
 	"g3/internal/auth"
@@ -19,7 +21,8 @@ const oauthStateCookie = "g3_oauth_state"
 // files too — so the panel shows both numbers side by side.
 type accountDTO struct {
 	store.DriveAccount
-	G3Usage int64 `json:"g3Usage"`
+	G3Usage      int64 `json:"g3Usage"`
+	BackingCount int   `json:"backingCount"`
 }
 
 // quotaMaxAge is how stale a cached Drive quota may be before the listing
@@ -37,16 +40,18 @@ func (a *api) listAccounts(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "could not list accounts")
 		return
 	}
-	usage, err := a.store.UsageByAccount(store.SkipUnreadableManifests)
+	backing, err := a.store.BackingByAccount(store.SkipUnreadableManifests)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not measure usage")
 		return
 	}
 	out := make([]accountDTO, 0, len(accounts))
 	for _, acc := range accounts {
+		stats := backing[acc.ID]
 		out = append(out, accountDTO{
 			DriveAccount: a.freshQuota(r.Context(), acc),
-			G3Usage:      usage[acc.ID],
+			G3Usage:      stats.Bytes,
+			BackingCount: stats.Count,
 		})
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -101,6 +106,19 @@ func (a *api) connectAccount(w http.ResponseWriter, r *http.Request) {
 			"Google Drive is not configured. Set G3_GOOGLE_CLIENT_ID/SECRET/REDIRECT_URI.")
 		return
 	}
+	var loginHint string
+	if accountID := strings.TrimSpace(r.URL.Query().Get("accountId")); accountID != "" {
+		acc, err := a.store.DriveAccountByID(accountID)
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "account not found")
+			return
+		}
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "could not read account")
+			return
+		}
+		loginHint = acc.Email
+	}
 	state := auth.NewID()
 	http.SetCookie(w, &http.Cookie{
 		Name:     oauthStateCookie,
@@ -111,7 +129,7 @@ func (a *api) connectAccount(w http.ResponseWriter, r *http.Request) {
 		Secure:   !a.cfg.DevMode,
 		MaxAge:   600,
 	})
-	http.Redirect(w, r, a.drive.AuthURL(state), http.StatusFound)
+	http.Redirect(w, r, a.drive.AuthURL(state, loginHint), http.StatusFound)
 }
 
 // accountCallback completes the OAuth flow: exchange code, read identity/quota,
@@ -226,6 +244,16 @@ func (a *api) deleteDriveAccount(w http.ResponseWriter, r *http.Request) {
 	}
 
 	id := r.PathValue("id")
+	count, err := a.store.AccountBackingCount(id)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not verify account usage")
+		return
+	}
+	if count > 0 {
+		writeError(w, http.StatusConflict, "Account still holds stored objects and cannot be removed.")
+		return
+	}
+
 	if acc, err := a.store.DriveAccountByID(id); err == nil && a.drive != nil {
 		if refresh, derr := a.cipher.Decrypt(acc.RefreshToken); derr != nil {
 			log.Printf("[accounts] unlink id=%s email=%s: could not decrypt refresh token for revocation: %v",
@@ -238,7 +266,11 @@ func (a *api) deleteDriveAccount(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	if err := a.store.DeleteDriveAccount(id); err != nil {
+	if err := a.store.DeleteDriveAccountIfEmpty(id); err != nil {
+		if errors.Is(err, store.ErrAccountNotEmpty) {
+			writeError(w, http.StatusConflict, "Account still holds stored objects and cannot be removed.")
+			return
+		}
 		writeError(w, http.StatusInternalServerError, "could not remove account")
 		return
 	}

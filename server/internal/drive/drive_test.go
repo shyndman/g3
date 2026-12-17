@@ -4,8 +4,32 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"testing"
 )
+
+func TestAuthURLIncludesOptionalLoginHint(t *testing.T) {
+	mgr := New("cid", "csec", "http://localhost/cb")
+
+	plain, err := url.Parse(mgr.AuthURL("state-1", ""))
+	if err != nil {
+		t.Fatalf("parse plain AuthURL: %v", err)
+	}
+	if got := plain.Query().Get("login_hint"); got != "" {
+		t.Fatalf("expected no login_hint, got %q", got)
+	}
+	if got := plain.Query().Get("access_type"); got != "offline" {
+		t.Fatalf("expected access_type=offline, got %q", got)
+	}
+
+	hinted, err := url.Parse(mgr.AuthURL("state-2", "drive@example.com"))
+	if err != nil {
+		t.Fatalf("parse hinted AuthURL: %v", err)
+	}
+	if got := hinted.Query().Get("login_hint"); got != "drive@example.com" {
+		t.Fatalf("expected login_hint=drive@example.com, got %q", got)
+	}
+}
 
 func TestRevokePostsTokenForm(t *testing.T) {
 	var gotMethod, gotContentType, gotToken string

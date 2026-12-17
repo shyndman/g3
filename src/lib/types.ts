@@ -65,6 +65,8 @@ export interface AccountDTO {
   storageUsage: number;
   /** Bytes G3 itself stores on this account. */
   g3Usage: number;
+  /** Number of G3 backing object/part references stored on this account. */
+  backingCount: number;
   createdAt: string;
 }
 

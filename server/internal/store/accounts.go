@@ -118,10 +118,36 @@ func (s *Store) SetDriveAccountWeight(id string, weight int) error {
 	return err
 }
 
+// ErrAccountNotEmpty is returned when attempting to remove a Drive account
+// that still holds stored objects or staged multipart parts.
+var ErrAccountNotEmpty = errors.New("account still holds stored objects")
+
 // DeleteDriveAccount removes a linked account.
 func (s *Store) DeleteDriveAccount(id string) error {
 	_, err := s.DB.Exec(`DELETE FROM drive_accounts WHERE id = ?`, id)
 	return err
+}
+
+// DeleteDriveAccountIfEmpty removes a linked account only if no stored objects
+// or staged multipart parts reference it. Fails closed on unreadable manifests.
+func (s *Store) DeleteDriveAccountIfEmpty(id string) error {
+	tx, err := s.DB.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	backing, err := backingByAccount(tx, FailOnUnreadableManifests)
+	if err != nil {
+		return err
+	}
+	if backing[id].Count > 0 {
+		return ErrAccountNotEmpty
+	}
+	if _, err := tx.Exec(`DELETE FROM drive_accounts WHERE id = ?`, id); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // DriveAccountByID returns one account (with refresh token) by id.
