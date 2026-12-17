@@ -47,9 +47,7 @@ import type { AccountDTO } from "@/lib/types";
 
 type HugeIconData = ComponentProps<typeof HugeiconsIcon>["icon"];
 
-type AccountsTableProps = {
-  accounts: AccountDTO[] | undefined;
-  isLoading: boolean;
+type AccountActionHandlers = {
   canCreate: boolean;
   canDelete: boolean;
   refreshing: boolean;
@@ -58,20 +56,16 @@ type AccountsTableProps = {
   onDelete: (acc: AccountDTO) => void;
 };
 
-type AccountRowProps = {
-  acc: AccountDTO;
-  canCreate: boolean;
-  canDelete: boolean;
-  refreshing: boolean;
-  onReauthorize: () => void;
-  onRefresh: () => void;
-  onDelete: () => void;
+type AccountsTableProps = {
+  accounts: AccountDTO[] | undefined;
+  isLoading: boolean;
+  actions: AccountActionHandlers;
 };
 
-const connectURL = (id?: string) =>
-  id
-    ? `/api/accounts/connect?accountId=${encodeURIComponent(id)}`
-    : "/api/accounts/connect";
+type AccountRowProps = {
+  acc: AccountDTO;
+  actions: AccountActionHandlers;
+};
 
 export function AccountsView({ permissions }: { permissions: string[] }) {
   const t = useTranslations("accounts");
@@ -79,8 +73,14 @@ export function AccountsView({ permissions }: { permissions: string[] }) {
   const refresh = useRefreshAccount();
   const remove = useDeleteAccount();
   const [toDelete, setToDelete] = useState<AccountDTO | null>(null);
-  const canCreate = permissions.includes("accounts.create");
-  const canDelete = permissions.includes("accounts.delete");
+  const actions: AccountActionHandlers = {
+    canCreate: permissions.includes("accounts.create"),
+    canDelete: permissions.includes("accounts.delete"),
+    refreshing: refresh.isPending,
+    onReauthorize: (id) => window.location.assign(connectURL(id)),
+    onRefresh: (id) => refresh.mutate(id),
+    onDelete: setToDelete,
+  };
 
   useOAuthCallbackToast(t);
 
@@ -98,7 +98,7 @@ export function AccountsView({ permissions }: { permissions: string[] }) {
   return (
     <>
       <PageHeader title={t("title")} description={t("description")}>
-        {canCreate ? (
+        {actions.canCreate ? (
           <Button onClick={() => window.location.assign(connectURL())}>
             <HugeiconsIcon icon={PlusSignIcon} />
             {t("add")}
@@ -113,12 +113,7 @@ export function AccountsView({ permissions }: { permissions: string[] }) {
       <AccountsTable
         accounts={accounts}
         isLoading={isLoading}
-        canCreate={canCreate}
-        canDelete={canDelete}
-        refreshing={refresh.isPending}
-        onReauthorize={(id) => window.location.assign(connectURL(id))}
-        onRefresh={(id) => refresh.mutate(id)}
-        onDelete={setToDelete}
+        actions={actions}
       />
       <RemoveAccountDialog
         account={toDelete}
@@ -130,9 +125,8 @@ export function AccountsView({ permissions }: { permissions: string[] }) {
   );
 }
 
-function AccountsTable(props: AccountsTableProps) {
+function AccountsTable({ accounts, isLoading, actions }: AccountsTableProps) {
   const t = useTranslations("accounts");
-  const { accounts, isLoading } = props;
 
   return (
     <div className="overflow-hidden rounded-xl border border-border/60 bg-card">
@@ -157,16 +151,7 @@ function AccountsTable(props: AccountsTableProps) {
                 </TableRow>
               ))
             : accounts?.map((acc) => (
-                <AccountRow
-                  key={acc.id}
-                  acc={acc}
-                  canCreate={props.canCreate}
-                  canDelete={props.canDelete}
-                  refreshing={props.refreshing}
-                  onReauthorize={() => props.onReauthorize(acc.id)}
-                  onRefresh={() => props.onRefresh(acc.id)}
-                  onDelete={() => props.onDelete(acc)}
-                />
+                <AccountRow key={acc.id} acc={acc} actions={actions} />
               ))}
           {!isLoading && accounts?.length === 0 ? (
             <TableRow className="h-16">
@@ -184,8 +169,7 @@ function AccountsTable(props: AccountsTableProps) {
   );
 }
 
-function AccountRow(props: AccountRowProps) {
-  const { acc } = props;
+function AccountRow({ acc, actions }: AccountRowProps) {
   const t = useTranslations("accounts");
   const pct =
     acc.storageLimit > 0
@@ -229,28 +213,20 @@ function AccountRow(props: AccountRowProps) {
         <Badge variant="secondary">{acc.weight}</Badge>
       </TableCell>
       <TableCell>
-        <AccountActions {...props} />
+        <AccountActions acc={acc} actions={actions} />
       </TableCell>
     </TableRow>
   );
 }
 
-function AccountActions({
-  acc,
-  canCreate,
-  canDelete,
-  refreshing,
-  onReauthorize,
-  onRefresh,
-  onDelete,
-}: AccountRowProps) {
+function AccountActions({ acc, actions }: AccountRowProps) {
   const t = useTranslations("accounts");
   const hasObjects = acc.backingCount > 0;
   const removeLabel = hasObjects ? t("removeBlocked") : t("remove");
 
   return (
     <div className="flex justify-end gap-1">
-      {canCreate ? (
+      {actions.canCreate ? (
         <IconTooltipButton
           icon={Key01Icon}
           label={t("reauthorize")}
@@ -259,21 +235,21 @@ function AccountActions({
               ? "text-destructive hover:text-destructive"
               : undefined
           }
-          onClick={onReauthorize}
+          onClick={() => actions.onReauthorize(acc.id)}
         />
       ) : null}
       <IconTooltipButton
         icon={RefreshIcon}
         label={t("refresh")}
-        disabled={refreshing}
-        onClick={onRefresh}
+        disabled={actions.refreshing}
+        onClick={() => actions.onRefresh(acc.id)}
       />
-      {canDelete ? (
+      {actions.canDelete ? (
         <IconTooltipButton
           icon={Delete02Icon}
           label={removeLabel}
           disabled={hasObjects}
-          onClick={onDelete}
+          onClick={() => actions.onDelete(acc)}
         />
       ) : null}
     </div>
@@ -371,6 +347,12 @@ function useOAuthCallbackToast(
       window.history.replaceState({}, "", window.location.pathname);
     }
   }, [t]);
+}
+
+function connectURL(id?: string): string {
+  return id
+    ? `/api/accounts/connect?accountId=${encodeURIComponent(id)}`
+    : "/api/accounts/connect";
 }
 
 function formatBytes(n: number): string {
