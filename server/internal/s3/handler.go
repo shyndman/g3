@@ -1,3 +1,4 @@
+// HTTP routing and object/bucket handlers for the S3-compatible API.
 package s3
 
 import (
@@ -11,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"g3/internal/drive"
 	"g3/internal/store"
 )
 
@@ -403,12 +405,14 @@ func (s *Server) serveSingle(w http.ResponseWriter, r *http.Request, o *store.Ob
 
 	acc, err := s.store.DriveAccountByID(o.AccountID.String)
 	if err != nil {
+		log.Printf("[s3] get account lookup failed account_id=%s key=%q: %v", o.AccountID.String, o.Key, err)
 		s.telemetry.RecordError()
 		writeS3Error(w, http.StatusInternalServerError, "InternalError", "backing account missing", o.Key)
 		return
 	}
 	refresh, err := s.refreshFor(acc)
 	if err != nil {
+		log.Printf("[s3] get decrypt failed account_id=%s email=%s key=%q: %v", acc.ID, acc.Email, o.Key, err)
 		s.telemetry.RecordError()
 		writeS3Error(w, http.StatusInternalServerError, "InternalError", "token error", o.Key)
 		return
@@ -425,6 +429,8 @@ func (s *Server) serveSingle(w http.ResponseWriter, r *http.Request, o *store.Ob
 
 	resp, err := s.drive.Download(r.Context(), refresh, o.DriveFileID.String, rangeHeader)
 	if err != nil {
+		log.Printf("[s3] get download failed account_id=%s email=%s key=%q file_id=%s: %s",
+			acc.ID, acc.Email, o.Key, o.DriveFileID.String, drive.DescribeError(err))
 		s.telemetry.RecordError()
 		writeS3Error(w, http.StatusBadGateway, "InternalError", err.Error(), o.Key)
 		return
@@ -441,6 +447,8 @@ func (s *Server) serveSingle(w http.ResponseWriter, r *http.Request, o *store.Ob
 	}
 	tw := &telemetryWriter{w: w, onBytes: s.telemetry.RecordBytesOut}
 	if _, err := io.Copy(tw, resp.Body); err != nil {
+		log.Printf("[s3] get stream failed account_id=%s key=%q file_id=%s: %v",
+			acc.ID, o.Key, o.DriveFileID.String, err)
 		s.telemetry.RecordError()
 		return
 	}
@@ -470,6 +478,7 @@ func (s *Server) serveMultipart(w http.ResponseWriter, r *http.Request, o *store
 	}
 	tw := &telemetryWriter{w: w, onBytes: s.telemetry.RecordBytesOut}
 	if _, err := io.Copy(tw, reader); err != nil {
+		log.Printf("[s3] multipart stream failed key=%q: %v", o.Key, err)
 		s.telemetry.RecordError()
 		return
 	}

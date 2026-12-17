@@ -1,3 +1,4 @@
+// Garbage collection for abandoned multipart uploads and orphaned Google Drive files.
 package s3
 
 import (
@@ -149,10 +150,12 @@ func (s *Server) sweepAccount(ctx context.Context, acc store.DriveAccount, keep 
 	// The listing omits refresh tokens; re-read the account to get one.
 	full, err := s.store.DriveAccountByID(acc.ID)
 	if err != nil {
+		log.Printf("[gc] account lookup failed id=%s email=%s: %v", acc.ID, acc.Email, err)
 		return err
 	}
 	refresh, err := s.refreshFor(full)
 	if err != nil {
+		log.Printf("[gc] decrypt failed id=%s email=%s: %v", acc.ID, acc.Email, err)
 		return err
 	}
 	err = s.drive.ListFolder(ctx, refresh, acc.FolderID.String, func(page []drive.FileInfo) error {
@@ -175,6 +178,8 @@ func (s *Server) sweepAccount(ctx context.Context, acc store.DriveAccount, keep 
 				continue
 			}
 			if err := s.drive.Delete(ctx, refresh, f.ID); err != nil {
+				log.Printf("[gc] delete failed account_id=%s email=%s file_id=%s name=%q: %s",
+					acc.ID, acc.Email, f.ID, f.Name, drive.DescribeError(err))
 				report.Errors = append(report.Errors, fmt.Sprintf("%s: %v", f.Name, err))
 				continue
 			}
@@ -182,11 +187,19 @@ func (s *Server) sweepAccount(ctx context.Context, acc store.DriveAccount, keep 
 		}
 		return nil
 	})
-	if err != nil || !apply || report.Deleted == 0 {
+	if err != nil {
+		log.Printf("[gc] list folder failed account_id=%s email=%s folder_id=%s: %s",
+			acc.ID, acc.Email, acc.FolderID.String, drive.DescribeError(err))
 		return err
 	}
+	if !apply || report.Deleted == 0 {
+		return nil
+	}
 	// Re-read the quota so the panel reflects the space just reclaimed.
-	if info, ierr := s.drive.RefreshInfo(ctx, refresh); ierr == nil {
+	if info, ierr := s.drive.RefreshInfo(ctx, refresh); ierr != nil {
+		log.Printf("[gc] post-sweep quota refresh failed account_id=%s email=%s: %s",
+			acc.ID, acc.Email, drive.DescribeError(ierr))
+	} else {
 		_ = s.store.UpdateDriveQuota(acc.ID, info.Limit, info.Usage, acc.Status)
 	}
 	return nil

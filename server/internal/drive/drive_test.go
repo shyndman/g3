@@ -2,11 +2,65 @@ package drive
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
+
+	"golang.org/x/oauth2"
+	"google.golang.org/api/googleapi"
 )
+
+func TestDescribeErrorFormatsOAuthAndGoogleAPIErrors(t *testing.T) {
+	if got := DescribeError(nil); got != "<nil>" {
+		t.Fatalf("expected <nil>, got %q", got)
+	}
+
+	rerr := &oauth2.RetrieveError{
+		Response:         &http.Response{StatusCode: http.StatusBadRequest},
+		ErrorCode:        "invalid_grant",
+		ErrorDescription: "Token has been expired or revoked.",
+		Body:             []byte("{\n  \"error\": \"invalid_grant\"\n}"),
+	}
+	gotOAuth := DescribeError(fmt.Errorf("drive download: %w", rerr))
+	for _, want := range []string{
+		`type=*fmt.wrapError`,
+		`oauth2_status=400`,
+		`oauth2_code="invalid_grant"`,
+		`oauth2_desc="Token has been expired or revoked."`,
+		`oauth2_body="{ \"error\": \"invalid_grant\" }"`,
+	} {
+		if !strings.Contains(gotOAuth, want) {
+			t.Fatalf("DescribeError(oauth2) missing %q in %q", want, gotOAuth)
+		}
+	}
+
+	gerr := &googleapi.Error{
+		Code:    http.StatusUnauthorized,
+		Message: "Invalid Credentials",
+		Errors:  []googleapi.ErrorItem{{Reason: "authError", Message: "Invalid Credentials"}},
+		Body:    strings.Repeat("x", maxLoggedBodyBytes+50),
+	}
+	gotAPI := DescribeError(fmt.Errorf("drive upload: %w", gerr))
+	for _, want := range []string{
+		`http_status=401`,
+		`reasons="authError"`,
+		`api_message="Invalid Credentials"`,
+		`..."`,
+	} {
+		if !strings.Contains(gotAPI, want) {
+			t.Fatalf("DescribeError(googleapi) missing %q in %q", want, gotAPI)
+		}
+	}
+
+	gotPlain := DescribeError(errors.New("connection reset"))
+	if !strings.Contains(gotPlain, `type=*errors.errorString`) || !strings.Contains(gotPlain, `err="connection reset"`) {
+		t.Fatalf("unexpected plain DescribeError: %q", gotPlain)
+	}
+}
 
 func TestAuthURLIncludesOptionalLoginHint(t *testing.T) {
 	mgr := New("cid", "csec", "http://localhost/cb")

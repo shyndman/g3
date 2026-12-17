@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"g3/internal/auth"
+	"g3/internal/drive"
 	"g3/internal/store"
 )
 
@@ -67,19 +68,25 @@ func (a *api) freshQuota(ctx context.Context, acc store.DriveAccount) store.Driv
 	}
 	full, err := a.store.DriveAccountByID(acc.ID)
 	if err != nil {
+		log.Printf("[accounts] fresh quota lookup failed id=%s email=%s: %v", acc.ID, acc.Email, err)
 		return acc
 	}
 	refresh, err := a.cipher.Decrypt(full.RefreshToken)
 	if err != nil {
+		log.Printf("[accounts] fresh quota decrypt failed id=%s email=%s: %v", acc.ID, acc.Email, err)
 		return acc
 	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	info, err := a.drive.RefreshInfo(ctx, refresh)
 	if err != nil {
+		log.Printf("[accounts] fresh quota failed id=%s email=%s: %s",
+			acc.ID, acc.Email, drive.DescribeError(err))
 		return acc
 	}
-	_ = a.store.UpdateDriveQuota(acc.ID, info.Limit, info.Usage, "connected")
+	if err := a.store.UpdateDriveQuota(acc.ID, info.Limit, info.Usage, "connected"); err != nil {
+		log.Printf("[accounts] fresh quota save failed id=%s email=%s: %v", acc.ID, acc.Email, err)
+	}
 	acc.StorageLimit, acc.StorageUsage = info.Limit, info.Usage
 	return acc
 }
@@ -145,11 +152,13 @@ func (a *api) accountCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	if errMsg := q.Get("error"); errMsg != "" {
+		log.Printf("[accounts] oauth callback denied by user=%s error=%q", actor.Email, errMsg)
 		http.Redirect(w, r, "/dashboard/accounts?error=denied", http.StatusFound)
 		return
 	}
 	stateCookie, err := r.Cookie(oauthStateCookie)
 	if err != nil || stateCookie.Value == "" || stateCookie.Value != q.Get("state") {
+		log.Printf("[accounts] oauth callback state mismatch user=%s", actor.Email)
 		http.Redirect(w, r, "/dashboard/accounts?error=state", http.StatusFound)
 		return
 	}
@@ -160,24 +169,31 @@ func (a *api) accountCallback(w http.ResponseWriter, r *http.Request) {
 
 	tok, err := a.drive.Exchange(ctx, q.Get("code"))
 	if err != nil || tok.RefreshToken == "" {
+		log.Printf("[accounts] oauth callback exchange failed user=%s has_refresh=%t: %s",
+			actor.Email, tok != nil && tok.RefreshToken != "", drive.DescribeError(err))
 		http.Redirect(w, r, "/dashboard/accounts?error=exchange", http.StatusFound)
 		return
 	}
 	info, err := a.drive.Probe(ctx, tok)
 	if err != nil || info.Email == "" {
+		log.Printf("[accounts] oauth callback probe failed user=%s: %s",
+			actor.Email, drive.DescribeError(err))
 		http.Redirect(w, r, "/dashboard/accounts?error=probe", http.StatusFound)
 		return
 	}
 	enc, err := a.cipher.Encrypt(tok.RefreshToken)
 	if err != nil {
+		log.Printf("[accounts] oauth callback encrypt failed email=%s: %v", info.Email, err)
 		http.Redirect(w, r, "/dashboard/accounts?error=encrypt", http.StatusFound)
 		return
 	}
 	id, err := a.store.UpsertDriveAccount(info.Email, enc, info.FolderID, info.Limit, info.Usage)
 	if err != nil {
+		log.Printf("[accounts] oauth callback save failed email=%s: %v", info.Email, err)
 		http.Redirect(w, r, "/dashboard/accounts?error=save", http.StatusFound)
 		return
 	}
+	log.Printf("[accounts] linked Drive account id=%s email=%s by user=%s", id, info.Email, actor.Email)
 	a.store.LogAuditFull("account.link", actor.ID, actor.Email, "drive_account", id, clientIP(r))
 	http.Redirect(w, r, "/dashboard/accounts?connected=1", http.StatusFound)
 }
@@ -194,6 +210,7 @@ func (a *api) refreshAccount(w http.ResponseWriter, r *http.Request) {
 	}
 	refresh, err := a.cipher.Decrypt(acc.RefreshToken)
 	if err != nil {
+		log.Printf("[accounts] refresh decrypt failed id=%s email=%s: %v", acc.ID, acc.Email, err)
 		writeError(w, http.StatusInternalServerError, "could not read token")
 		return
 	}
@@ -202,14 +219,19 @@ func (a *api) refreshAccount(w http.ResponseWriter, r *http.Request) {
 
 	info, err := a.drive.RefreshInfo(ctx, refresh)
 	if err != nil {
+		log.Printf("[accounts] refresh failed id=%s email=%s (marking status=error): %s",
+			acc.ID, acc.Email, drive.DescribeError(err))
 		_ = a.store.UpdateDriveQuota(acc.ID, acc.StorageLimit, acc.StorageUsage, "error")
 		writeError(w, http.StatusBadGateway, "could not reach Google Drive")
 		return
 	}
 	if err := a.store.UpdateDriveQuota(acc.ID, info.Limit, info.Usage, "connected"); err != nil {
+		log.Printf("[accounts] refresh save failed id=%s email=%s: %v", acc.ID, acc.Email, err)
 		writeError(w, http.StatusInternalServerError, "could not update quota")
 		return
 	}
+	log.Printf("[accounts] refreshed id=%s email=%s usage=%d limit=%d",
+		acc.ID, acc.Email, info.Usage, info.Limit)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"id": acc.ID, "storageLimit": info.Limit, "storageUsage": info.Usage, "status": "connected",
 	})

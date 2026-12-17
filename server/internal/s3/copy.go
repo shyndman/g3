@@ -1,14 +1,17 @@
+// Server-side S3 CopyObject via Drive file duplication and metadata rewrites.
 package s3
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
 
+	"g3/internal/drive"
 	"g3/internal/store"
 )
 
@@ -114,11 +117,14 @@ func (s *Server) duplicateBacking(ctx context.Context, src *store.ObjectRow, dst
 	for i, p := range parts {
 		acc, err := s.store.DriveAccountByID(p.AccountID)
 		if err != nil {
+			log.Printf("[s3] copy account lookup failed account_id=%s dst=%q: %v", p.AccountID, dstKey, err)
 			s.deleteManifest(ctx, copied)
 			return nil, err
 		}
 		refresh, err := s.refreshFor(acc)
 		if err != nil {
+			log.Printf("[s3] copy decrypt failed account_id=%s email=%s dst=%q: %v",
+				acc.ID, acc.Email, dstKey, err)
 			s.deleteManifest(ctx, copied)
 			return nil, err
 		}
@@ -129,6 +135,8 @@ func (s *Server) duplicateBacking(ctx context.Context, src *store.ObjectRow, dst
 		fileID, err := s.drive.Copy(ctx, refresh, p.DriveFileID,
 			fmt.Sprintf("%s.part%d", dstKey, i), folderID)
 		if err != nil {
+			log.Printf("[s3] copy failed account_id=%s email=%s dst=%q file_id=%s: %s",
+				acc.ID, acc.Email, dstKey, p.DriveFileID, drive.DescribeError(err))
 			s.deleteManifest(ctx, copied)
 			return nil, err
 		}

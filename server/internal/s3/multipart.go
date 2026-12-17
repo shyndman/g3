@@ -1,3 +1,4 @@
+// Multipart upload staging, completion, abort, and lazy ranged streaming across Drive parts.
 package s3
 
 import (
@@ -8,7 +9,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 
+	"g3/internal/drive"
 	"g3/internal/store"
 )
 
@@ -63,6 +66,8 @@ func (s *Server) UploadPart(ctx context.Context, mu *store.MultipartUpload, part
 
 	acc, refresh, err := s.pickAccount(mu.Key)
 	if err != nil {
+		log.Printf("[s3] multipart pick account failed upload_id=%s key=%q part=%d: %v",
+			mu.UploadID, mu.Key, partNumber, err)
 		s.telemetry.RecordError()
 		return "", err
 	}
@@ -79,6 +84,8 @@ func (s *Server) UploadPart(ctx context.Context, mu *store.MultipartUpload, part
 	fileID, err := s.drive.Upload(ctx, refresh, folderID,
 		driveNameForPart(mu.UploadID, partNumber), "application/octet-stream", counter)
 	if err != nil {
+		log.Printf("[s3] multipart upload failed account_id=%s email=%s upload_id=%s key=%q part=%d: %s",
+			acc.ID, acc.Email, mu.UploadID, mu.Key, partNumber, drive.DescribeError(err))
 		s.telemetry.RecordError()
 		return "", err
 	}
@@ -226,11 +233,15 @@ func (l *lazyMultipartReader) Read(p []byte) (int, error) {
 			l.idx++
 			refresh, err := l.refresh(seg.accountID)
 			if err != nil {
+				log.Printf("[s3] multipart read token failed account_id=%s file_id=%s: %v",
+					seg.accountID, seg.fileID, err)
 				return 0, err
 			}
 			resp, err := l.srv.drive.Download(l.ctx, refresh, seg.fileID,
 				fmt.Sprintf("bytes=%d-%d", seg.from, seg.to))
 			if err != nil {
+				log.Printf("[s3] multipart download failed account_id=%s file_id=%s range=%d-%d: %s",
+					seg.accountID, seg.fileID, seg.from, seg.to, drive.DescribeError(err))
 				return 0, err
 			}
 			l.cur = resp.Body

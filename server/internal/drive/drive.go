@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"strings"
@@ -92,7 +93,12 @@ func (m *Manager) AuthURL(state, loginHint string) string {
 
 // Exchange swaps an authorization code for a token (incl. refresh token).
 func (m *Manager) Exchange(ctx context.Context, code string) (*oauth2.Token, error) {
-	return m.oauth.Exchange(ctx, code)
+	tok, err := m.oauth.Exchange(ctx, code)
+	if err != nil {
+		log.Printf("[drive] oauth exchange failed: %s", DescribeError(err))
+		return nil, err
+	}
+	return tok, nil
 }
 
 // AccountInfo is the linked account's identity, quota, and G3 folder.
@@ -112,9 +118,17 @@ func (m *Manager) service(ctx context.Context, tok *oauth2.Token) (*drive.Servic
 func (m *Manager) Probe(ctx context.Context, tok *oauth2.Token) (*AccountInfo, error) {
 	svc, err := m.service(ctx, tok)
 	if err != nil {
+		log.Printf("[drive] probe service init failed: %s", DescribeError(err))
 		return nil, err
 	}
-	return aboutAndFolder(ctx, svc)
+	info, err := aboutAndFolder(ctx, svc)
+	if err != nil {
+		log.Printf("[drive] probe failed: %s", DescribeError(err))
+		return nil, err
+	}
+	log.Printf("[drive] probe ok email=%s folder_id=%s usage=%d limit=%d",
+		info.Email, info.FolderID, info.Usage, info.Limit)
+	return info, nil
 }
 
 // RefreshInfo re-reads quota for an already-linked account using its stored
@@ -122,9 +136,15 @@ func (m *Manager) Probe(ctx context.Context, tok *oauth2.Token) (*AccountInfo, e
 func (m *Manager) RefreshInfo(ctx context.Context, refreshToken string) (*AccountInfo, error) {
 	svc, err := m.Service(ctx, refreshToken)
 	if err != nil {
+		log.Printf("[drive] refresh info service init failed: %s", DescribeError(err))
 		return nil, err
 	}
-	return aboutAndFolder(ctx, svc)
+	info, err := aboutAndFolder(ctx, svc)
+	if err != nil {
+		log.Printf("[drive] refresh info failed: %s", DescribeError(err))
+		return nil, err
+	}
+	return info, nil
 }
 
 // Service builds a Drive client for a linked account from its refresh token.
@@ -135,7 +155,7 @@ func (m *Manager) Service(ctx context.Context, refreshToken string) (*drive.Serv
 
 func aboutAndFolder(ctx context.Context, svc *drive.Service) (*AccountInfo, error) {
 	var about *drive.About
-	err := retry(ctx, func() error {
+	err := retry(ctx, "about.get", func() error {
 		a, e := svc.About.Get().Fields("user,storageQuota").Context(ctx).Do()
 		if e != nil {
 			return e
@@ -168,7 +188,7 @@ func ensureFolder(ctx context.Context, svc *drive.Service) (string, error) {
 		"name = '%s' and mimeType = 'application/vnd.google-apps.folder' and trashed = false",
 		folderName)
 	var list *drive.FileList
-	if err := retry(ctx, func() error {
+	if err := retry(ctx, "files.list(folder)", func() error {
 		l, e := svc.Files.List().Q(q).Fields("files(id,name)").Context(ctx).Do()
 		if e != nil {
 			return e
@@ -182,7 +202,7 @@ func ensureFolder(ctx context.Context, svc *drive.Service) (string, error) {
 		return list.Files[0].Id, nil
 	}
 	var created *drive.File
-	if err := retry(ctx, func() error {
+	if err := retry(ctx, "files.create(folder)", func() error {
 		f, e := svc.Files.Create(&drive.File{
 			Name:     folderName,
 			MimeType: "application/vnd.google-apps.folder",
@@ -195,5 +215,6 @@ func ensureFolder(ctx context.Context, svc *drive.Service) (string, error) {
 	}); err != nil {
 		return "", err
 	}
+	log.Printf("[drive] created G3 folder name=%q id=%s", folderName, created.Id)
 	return created.Id, nil
 }

@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"strconv"
 	"time"
 
@@ -184,6 +185,7 @@ func (s *Server) PutObject(ctx context.Context, bucket *store.Bucket, key, conte
 
 		acc, refresh, err := s.pickAccount(key)
 		if err != nil {
+			log.Printf("[s3] put pick account failed bucket=%s key=%q: %v", bucket.Name, key, err)
 			s.telemetry.RecordError()
 			return "", s.abandon(ctx, manifest, err)
 		}
@@ -201,6 +203,8 @@ func (s *Server) PutObject(ctx context.Context, bucket *store.Bucket, key, conte
 		name := fmt.Sprintf("%s.part%d", key, len(manifest))
 		fileID, err := s.drive.Upload(ctx, refresh, folderID, name, contentType, counter)
 		if err != nil {
+			log.Printf("[s3] put upload failed account_id=%s email=%s bucket=%s key=%q part=%d: %s",
+				acc.ID, acc.Email, bucket.Name, key, len(manifest), drive.DescribeError(err))
 			s.telemetry.RecordError()
 			return "", s.abandon(ctx, manifest, err)
 		}
@@ -256,14 +260,21 @@ func (s *Server) deleteManifest(ctx context.Context, parts []manifestPart) {
 		if !ok {
 			acc, err := s.store.DriveAccountByID(p.AccountID)
 			if err != nil {
+				log.Printf("[s3] delete backing skipped account_id=%s file_id=%s: lookup failed: %v",
+					p.AccountID, p.DriveFileID, err)
 				continue
 			}
 			if refresh, err = s.refreshFor(acc); err != nil {
+				log.Printf("[s3] delete backing skipped account_id=%s email=%s file_id=%s: decrypt failed: %v",
+					p.AccountID, acc.Email, p.DriveFileID, err)
 				continue
 			}
 			tokens[p.AccountID] = refresh
 		}
-		_ = s.drive.Delete(ctx, refresh, p.DriveFileID)
+		if err := s.drive.Delete(ctx, refresh, p.DriveFileID); err != nil {
+			log.Printf("[s3] delete backing failed account_id=%s file_id=%s: %s",
+				p.AccountID, p.DriveFileID, drive.DescribeError(err))
+		}
 	}
 }
 
