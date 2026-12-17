@@ -93,12 +93,7 @@ func (m *Manager) AuthURL(state, loginHint string) string {
 
 // Exchange swaps an authorization code for a token (incl. refresh token).
 func (m *Manager) Exchange(ctx context.Context, code string) (*oauth2.Token, error) {
-	tok, err := m.oauth.Exchange(ctx, code)
-	if err != nil {
-		log.Printf("[drive] oauth exchange failed: %s", DescribeError(err))
-		return nil, err
-	}
-	return tok, nil
+	return m.oauth.Exchange(ctx, code)
 }
 
 // AccountInfo is the linked account's identity, quota, and G3 folder.
@@ -110,7 +105,12 @@ type AccountInfo struct {
 }
 
 func (m *Manager) service(ctx context.Context, tok *oauth2.Token) (*drive.Service, error) {
-	return drive.NewService(ctx, option.WithTokenSource(m.oauth.TokenSource(ctx, tok)))
+	svc, err := drive.NewService(ctx, option.WithTokenSource(m.oauth.TokenSource(ctx, tok)))
+	if err != nil {
+		log.Printf("[drive] service init failed: %s", DescribeError(err))
+		return nil, err
+	}
+	return svc, nil
 }
 
 // Probe reads identity + quota for a freshly-exchanged token and ensures the
@@ -118,12 +118,10 @@ func (m *Manager) service(ctx context.Context, tok *oauth2.Token) (*drive.Servic
 func (m *Manager) Probe(ctx context.Context, tok *oauth2.Token) (*AccountInfo, error) {
 	svc, err := m.service(ctx, tok)
 	if err != nil {
-		log.Printf("[drive] probe service init failed: %s", DescribeError(err))
 		return nil, err
 	}
 	info, err := aboutAndFolder(ctx, svc)
 	if err != nil {
-		log.Printf("[drive] probe failed: %s", DescribeError(err))
 		return nil, err
 	}
 	log.Printf("[drive] probe ok email=%s folder_id=%s usage=%d limit=%d",
@@ -136,21 +134,14 @@ func (m *Manager) Probe(ctx context.Context, tok *oauth2.Token) (*AccountInfo, e
 func (m *Manager) RefreshInfo(ctx context.Context, refreshToken string) (*AccountInfo, error) {
 	svc, err := m.Service(ctx, refreshToken)
 	if err != nil {
-		log.Printf("[drive] refresh info service init failed: %s", DescribeError(err))
 		return nil, err
 	}
-	info, err := aboutAndFolder(ctx, svc)
-	if err != nil {
-		log.Printf("[drive] refresh info failed: %s", DescribeError(err))
-		return nil, err
-	}
-	return info, nil
+	return aboutAndFolder(ctx, svc)
 }
 
 // Service builds a Drive client for a linked account from its refresh token.
 func (m *Manager) Service(ctx context.Context, refreshToken string) (*drive.Service, error) {
-	tok := &oauth2.Token{RefreshToken: refreshToken}
-	return drive.NewService(ctx, option.WithTokenSource(m.oauth.TokenSource(ctx, tok)))
+	return m.service(ctx, &oauth2.Token{RefreshToken: refreshToken})
 }
 
 func aboutAndFolder(ctx context.Context, svc *drive.Service) (*AccountInfo, error) {
@@ -199,6 +190,7 @@ func ensureFolder(ctx context.Context, svc *drive.Service) (string, error) {
 		return "", err
 	}
 	if len(list.Files) > 0 {
+		log.Printf("[drive] reusing G3 folder name=%q id=%s", folderName, list.Files[0].Id)
 		return list.Files[0].Id, nil
 	}
 	var created *drive.File

@@ -176,8 +176,8 @@ func (a *api) accountCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	info, err := a.drive.Probe(ctx, tok)
 	if err != nil || info.Email == "" {
-		log.Printf("[accounts] oauth callback probe failed user=%s: %s",
-			actor.Email, drive.DescribeError(err))
+		log.Printf("[accounts] oauth callback probe failed user=%s has_email=%t: %s",
+			actor.Email, info != nil && info.Email != "", drive.DescribeError(err))
 		http.Redirect(w, r, "/dashboard/accounts?error=probe", http.StatusFound)
 		return
 	}

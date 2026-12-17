@@ -5,7 +5,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"log"
 	"net/http"
 	"time"
 
@@ -18,7 +17,6 @@ import (
 func (m *Manager) Upload(ctx context.Context, refreshToken, folderID, name, contentType string, body io.Reader) (string, error) {
 	svc, err := m.Service(ctx, refreshToken)
 	if err != nil {
-		log.Printf("[drive] upload service init name=%q failed: %s", name, DescribeError(err))
 		return "", err
 	}
 	meta := &drive.File{Name: name}
@@ -31,7 +29,6 @@ func (m *Manager) Upload(ctx context.Context, refreshToken, folderID, name, cont
 		Context(ctx).
 		Do()
 	if err != nil {
-		log.Printf("[drive] upload name=%q folder_id=%s failed: %s", name, folderID, DescribeError(err))
 		return "", fmt.Errorf("drive upload: %w", err)
 	}
 	return created.Id, nil
@@ -45,7 +42,6 @@ func (m *Manager) Upload(ctx context.Context, refreshToken, folderID, name, cont
 func (m *Manager) Download(ctx context.Context, refreshToken, fileID, rangeHeader string) (*http.Response, error) {
 	svc, err := m.Service(ctx, refreshToken)
 	if err != nil {
-		log.Printf("[drive] download service init file_id=%s failed: %s", fileID, DescribeError(err))
 		return nil, err
 	}
 	var resp *http.Response
@@ -62,7 +58,6 @@ func (m *Manager) Download(ctx context.Context, refreshToken, fileID, rangeHeade
 		return nil
 	})
 	if err != nil {
-		log.Printf("[drive] download file_id=%s range=%q failed: %s", fileID, rangeHeader, DescribeError(err))
 		return nil, fmt.Errorf("drive download: %w", err)
 	}
 	return resp, nil
@@ -72,7 +67,6 @@ func (m *Manager) Download(ctx context.Context, refreshToken, fileID, rangeHeade
 func (m *Manager) Delete(ctx context.Context, refreshToken, fileID string) error {
 	svc, err := m.Service(ctx, refreshToken)
 	if err != nil {
-		log.Printf("[drive] delete service init file_id=%s failed: %s", fileID, DescribeError(err))
 		return err
 	}
 	err = retry(ctx, "files.delete", func() error {
@@ -83,7 +77,6 @@ func (m *Manager) Delete(ctx context.Context, refreshToken, fileID string) error
 		return derr
 	})
 	if err != nil {
-		log.Printf("[drive] delete file_id=%s failed: %s", fileID, DescribeError(err))
 		return fmt.Errorf("drive delete: %w", err)
 	}
 	return nil
@@ -107,7 +100,6 @@ func (m *Manager) ListFolder(ctx context.Context, refreshToken, folderID string,
 	}
 	svc, err := m.Service(ctx, refreshToken)
 	if err != nil {
-		log.Printf("[drive] list service init folder_id=%s failed: %s", folderID, DescribeError(err))
 		return err
 	}
 	q := fmt.Sprintf("'%s' in parents and trashed = false", folderID)
@@ -127,7 +119,6 @@ func (m *Manager) ListFolder(ctx context.Context, refreshToken, folderID string,
 			list = l
 			return nil
 		}); err != nil {
-			log.Printf("[drive] list folder_id=%s failed: %s", folderID, DescribeError(err))
 			return fmt.Errorf("drive list: %w", err)
 		}
 		page := make([]FileInfo, 0, len(list.Files))
@@ -150,7 +141,6 @@ func (m *Manager) ListFolder(ctx context.Context, refreshToken, folderID string,
 func (m *Manager) Copy(ctx context.Context, refreshToken, fileID, name, folderID string) (string, error) {
 	svc, err := m.Service(ctx, refreshToken)
 	if err != nil {
-		log.Printf("[drive] copy service init file_id=%s failed: %s", fileID, DescribeError(err))
 		return "", err
 	}
 	meta := &drive.File{Name: name}
@@ -166,8 +156,6 @@ func (m *Manager) Copy(ctx context.Context, refreshToken, fileID, name, folderID
 		created = f
 		return nil
 	}); err != nil {
-		log.Printf("[drive] copy file_id=%s name=%q folder_id=%s failed: %s",
-			fileID, name, folderID, DescribeError(err))
 		return "", fmt.Errorf("drive copy: %w", err)
 	}
 	return created.Id, nil

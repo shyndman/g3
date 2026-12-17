@@ -150,40 +150,18 @@ func (s *Server) sweepAccount(ctx context.Context, acc store.DriveAccount, keep 
 	// The listing omits refresh tokens; re-read the account to get one.
 	full, err := s.store.DriveAccountByID(acc.ID)
 	if err != nil {
-		log.Printf("[gc] account lookup failed id=%s email=%s: %v", acc.ID, acc.Email, err)
+		log.Printf("[gc] account lookup failed account_id=%s email=%s: %v", acc.ID, acc.Email, err)
 		return err
 	}
 	refresh, err := s.refreshFor(full)
 	if err != nil {
-		log.Printf("[gc] decrypt failed id=%s email=%s: %v", acc.ID, acc.Email, err)
+		log.Printf("[gc] decrypt failed account_id=%s email=%s: %v", acc.ID, acc.Email, err)
 		return err
 	}
+
 	err = s.drive.ListFolder(ctx, refresh, acc.FolderID.String, func(page []drive.FileInfo) error {
 		for _, f := range page {
-			report.ScannedFiles++
-			report.ScannedBytes += f.Size
-			if _, ok := keep[f.ID]; ok {
-				continue
-			}
-			// An unparsed or very recent timestamp means "possibly in flight".
-			if f.CreatedAt.IsZero() || time.Since(f.CreatedAt) < graceAge {
-				continue
-			}
-			report.OrphanFiles++
-			report.OrphanBytes += f.Size
-			if len(report.Samples) < sampleLimit {
-				report.Samples = append(report.Samples, f.Name)
-			}
-			if !apply {
-				continue
-			}
-			if err := s.drive.Delete(ctx, refresh, f.ID); err != nil {
-				log.Printf("[gc] delete failed account_id=%s email=%s file_id=%s name=%q: %s",
-					acc.ID, acc.Email, f.ID, f.Name, drive.DescribeError(err))
-				report.Errors = append(report.Errors, fmt.Sprintf("%s: %v", f.Name, err))
-				continue
-			}
-			report.Deleted++
+			s.sweepFile(ctx, acc, refresh, f, keep, apply, report)
 		}
 		return nil
 	})
@@ -192,6 +170,7 @@ func (s *Server) sweepAccount(ctx context.Context, acc store.DriveAccount, keep 
 			acc.ID, acc.Email, acc.FolderID.String, drive.DescribeError(err))
 		return err
 	}
+
 	if !apply || report.Deleted == 0 {
 		return nil
 	}
@@ -203,4 +182,33 @@ func (s *Server) sweepAccount(ctx context.Context, acc store.DriveAccount, keep 
 		_ = s.store.UpdateDriveQuota(acc.ID, info.Limit, info.Usage, acc.Status)
 	}
 	return nil
+}
+
+func (s *Server) sweepFile(ctx context.Context, acc store.DriveAccount, refresh string, f drive.FileInfo, keep map[string]struct{}, apply bool, report *GCReport) {
+	report.ScannedFiles++
+	report.ScannedBytes += f.Size
+	if _, ok := keep[f.ID]; ok {
+		return
+	}
+	// An unparsed or very recent timestamp means "possibly in flight".
+	if f.CreatedAt.IsZero() || time.Since(f.CreatedAt) < graceAge {
+		return
+	}
+
+	report.OrphanFiles++
+	report.OrphanBytes += f.Size
+	if len(report.Samples) < sampleLimit {
+		report.Samples = append(report.Samples, f.Name)
+	}
+	if !apply {
+		return
+	}
+
+	if err := s.drive.Delete(ctx, refresh, f.ID); err != nil {
+		log.Printf("[gc] delete failed account_id=%s email=%s file_id=%s name=%q: %s",
+			acc.ID, acc.Email, f.ID, f.Name, drive.DescribeError(err))
+		report.Errors = append(report.Errors, fmt.Sprintf("%s: %v", f.Name, err))
+		return
+	}
+	report.Deleted++
 }

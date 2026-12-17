@@ -25,16 +25,24 @@ func TestDescribeErrorFormatsOAuthAndGoogleAPIErrors(t *testing.T) {
 		ErrorDescription: "Token has been expired or revoked.",
 		Body:             []byte("{\n  \"error\": \"invalid_grant\"\n}"),
 	}
-	gotOAuth := DescribeError(fmt.Errorf("drive download: %w", rerr))
-	for _, want := range []string{
-		`type=*fmt.wrapError`,
-		`oauth2_status=400`,
-		`oauth2_code="invalid_grant"`,
-		`oauth2_desc="Token has been expired or revoked."`,
-		`oauth2_body="{ \"error\": \"invalid_grant\" }"`,
+	for name, err := range map[string]struct {
+		err      error
+		wantType string
+	}{
+		"direct oauth2":  {err: rerr, wantType: `type=*oauth2.RetrieveError`},
+		"wrapped oauth2": {err: fmt.Errorf("drive download: %w", rerr), wantType: `type=*fmt.wrapError`},
 	} {
-		if !strings.Contains(gotOAuth, want) {
-			t.Fatalf("DescribeError(oauth2) missing %q in %q", want, gotOAuth)
+		got := DescribeError(err.err)
+		for _, want := range []string{
+			err.wantType,
+			`oauth2_status=400`,
+			`oauth2_code="invalid_grant"`,
+			`oauth2_desc="Token has been expired or revoked."`,
+			`oauth2_body="{ \"error\": \"invalid_grant\" }"`,
+		} {
+			if !strings.Contains(got, want) {
+				t.Fatalf("%s: DescribeError missing %q in %q", name, want, got)
+			}
 		}
 	}
 
@@ -44,15 +52,25 @@ func TestDescribeErrorFormatsOAuthAndGoogleAPIErrors(t *testing.T) {
 		Errors:  []googleapi.ErrorItem{{Reason: "authError", Message: "Invalid Credentials"}},
 		Body:    strings.Repeat("x", maxLoggedBodyBytes+50),
 	}
-	gotAPI := DescribeError(fmt.Errorf("drive upload: %w", gerr))
-	for _, want := range []string{
-		`http_status=401`,
-		`reasons="authError"`,
-		`api_message="Invalid Credentials"`,
-		`..."`,
+	for name, err := range map[string]struct {
+		err      error
+		wantType string
+	}{
+		"direct googleapi":  {err: gerr, wantType: `type=*googleapi.Error`},
+		"wrapped googleapi": {err: fmt.Errorf("drive upload: %w", gerr), wantType: `type=*fmt.wrapError`},
 	} {
-		if !strings.Contains(gotAPI, want) {
-			t.Fatalf("DescribeError(googleapi) missing %q in %q", want, gotAPI)
+		got := DescribeError(err.err)
+		for _, want := range []string{
+			err.wantType,
+			`http_status=401`,
+			`reasons="authError"`,
+			`api_message="Invalid Credentials"`,
+			`api_body="`,
+			`..."`,
+		} {
+			if !strings.Contains(got, want) {
+				t.Fatalf("%s: DescribeError missing %q in %q", name, want, got)
+			}
 		}
 	}
 
